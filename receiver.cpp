@@ -8,7 +8,7 @@ constexpr size_t kSamplesChunkSize = 1024;
 }
 
 
-Receiver::Receiver(int sample_rate, int center_frequency)
+Receiver::Receiver(double sample_rate, double center_frequency)
     : sample_rate_(sample_rate)
     , center_frequency_(center_frequency) {
     SoapySDR::KwargsList results = SoapySDR::Device::enumerate();

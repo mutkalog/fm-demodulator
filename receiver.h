@@ -16,8 +16,8 @@ private:
     SoapySDR::Device* dev_;
     SoapySDR::Stream* rx_stream_;
 
-    int sample_rate_;
-    int center_frequency_;
+    double sample_rate_;
+    double center_frequency_;
 };
 
 #endif // RECEIVER_H
