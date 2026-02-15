@@ -2,12 +2,13 @@
 #define INPUT_H
 
 #include <vector>
+#include <complex>
 
 
 template <typename T>
 class Input {
 public:
-    virtual std::vector<T> Read() = 0;
+    virtual std::vector<std::complex<T>> Read() = 0;
 };
 
 

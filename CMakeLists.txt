@@ -4,6 +4,9 @@ project(demodulator LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Multimedia Core)
 
 find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
 find_package(KFR CONFIG REQUIRED)
@@ -13,11 +16,15 @@ if(NOT SOAPYSDR_LIB)
 endif()
 
 add_executable(demodulator main.cpp
-    receiver.h receiver.cpp)
+    receiver.h receiver.cpp
+)
 
 target_link_libraries(demodulator PRIVATE 
     ${SOAPYSDR_LIB} 
     kfr kfr_dsp kfr_dft kfr_io kfr_audio
+    Qt6::Core
+    Qt6::Multimedia
+    Qt6::Core
 )
 
 include(GNUInstallDirs)

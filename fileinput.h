@@ -16,13 +16,13 @@ public:
             throw std::runtime_error(std::string("Cannot open input file ") + filename);
     }
 
-    std::vector<T> Read() override {
+    std::vector<std::complex<T>> Read() override {
         auto raw_size = iq_stream_
                             .seekg(0, std::ios_base::end)
                             .tellg();
         iq_stream_.seekg(0);
 
-        std::vector<T> samples(raw_size / sizeof(T));
+        std::vector<std::complex<T>> samples(raw_size / (2 * sizeof(T)));
 
         auto read_bytes = iq_stream_.readsome(reinterpret_cast<char*>(samples.data()), raw_size);
 
