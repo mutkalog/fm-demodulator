@@ -1,6 +1,4 @@
 #include "fileinput.h"
-#include "out.h"
-#include "output.h"
 #include "receiver.h"
 #include <algorithm>
 #include <iostream>
@@ -28,13 +26,13 @@ int main(int argc, char* argv[]) {
     auto buf = file_input.Read();
 
 
-    // std::ofstream output("../../own_samples.iq", std::ios_base::out | std::ios_base::binary);
-    // Receiver<float, 1024> receiver(sample_rate, 102.5e6);
-    // for (size_t i = 0u; i != 1024u; ++i) {
-    //     auto samples = receiver.Read();
-    //     if (samples.size() > 0)
-    //         output.write(reinterpret_cast<char*>(samples.data()), samples.size() * sizeof(decltype(samples[0])));
-    // }
+    std::ofstream output("../../own_samples.iq", std::ios_base::out | std::ios_base::binary);
+    Receiver<float, 1024> receiver(sample_rate, 102.5e6, 250e3);
+    for (size_t i = 0u; i != 1024u; ++i) {
+        auto samples = receiver.Read();
+        if (samples.size() > 0)
+            output.write(reinterpret_cast<char*>(samples.data()), samples.size() * sizeof(decltype(samples[0])));
+    }
 
 
 
@@ -93,22 +91,22 @@ int main(int argc, char* argv[]) {
         std::cout << "Wrote " << *closed << " frames" << std::endl;
     }
 
-    QFile sourceFile;
-    sourceFile.setFileName("output.wav");
-    sourceFile.open(QIODevice::ReadOnly);
-
-    QAudioFormat outputFormat;
-    outputFormat.setSampleFormat(QAudioFormat::Int16);
-    outputFormat.setChannelCount(1);
-    outputFormat.setSampleRate(44100);
-
-    QAudioDevice info(QMediaDevices::defaultAudioOutput());
-    if (!info.isFormatSupported(outputFormat)) {
-        qWarning() << "Format not supported";
-    }
-
-    QAudioSink audio(outputFormat);
-    audio.start(&sourceFile);
-
-    return app.exec();
+    // QFile sourceFile;
+    // sourceFile.setFileName("output.wav");
+    // sourceFile.open(QIODevice::ReadOnly);
+    //
+    // QAudioFormat outputFormat;
+    // outputFormat.setSampleFormat(QAudioFormat::Int16);
+    // outputFormat.setChannelCount(1);
+    // outputFormat.setSampleRate(44100);
+    //
+    // QAudioDevice info(QMediaDevices::defaultAudioOutput());
+    // if (!info.isFormatSupported(outputFormat)) {
+    //     qWarning() << "Format not supported";
+    // }
+    //
+    // QAudioSink audio(outputFormat);
+    // audio.start(&sourceFile);
+    //
+    // return app.exec();
 }

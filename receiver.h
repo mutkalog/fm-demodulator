@@ -11,9 +11,7 @@ template <typename T, size_t kSamplesChunkSize>
 class Receiver : public Input<T>
 {
 public:
-    Receiver(double sample_rate, double center_frequency, const std::string& sample_type = SOAPY_SDR_CS8)
-        : sample_rate_(sample_rate)
-        , center_frequency_(center_frequency) {
+    Receiver(double sample_rate, double center_frequency, double bandwidth, const std::string& sample_type = SOAPY_SDR_CS8) {
         SoapySDR::KwargsList results = SoapySDR::Device::enumerate();
 
         if (results.size() == 0) {
@@ -27,10 +25,12 @@ public:
         if (dev_ == nullptr)
             throw std::runtime_error("Unable to capture device");
 
-        dev_->setSampleRate(SOAPY_SDR_RX, 0, sample_rate_);
-        dev_->setFrequency(SOAPY_SDR_RX, 0, center_frequency_);
+        SetSampleRate(sample_rate);
+        SetCenterFrequency(center_frequency_);
+        SetBandwith(bandwidth_);
 
         rx_stream_ = dev_->setupStream(SOAPY_SDR_RX, sample_type);
+        
 
         if (rx_stream_ == nullptr)
             throw std::runtime_error("Cannot setup stream");
@@ -38,9 +38,11 @@ public:
         if (dev_->activateStream(rx_stream_, 0, 0, 0) != 0)
             throw std::runtime_error("Cannot activate stream");
     }
+    
+    void SetSampleRate(double sr_hz);
+    void SetCenterFrequency(double cf_hz);
+    void SetBandwith(double bw_hz);
 
-    // std::vector<std::complex<float>> Receive();
-    // std::vector<std::complex<int32_t>> Receive();
     std::vector<std::complex<T>> Read() override;
 
 private:
@@ -49,8 +51,31 @@ private:
 
     double sample_rate_;
     double center_frequency_;
+    double bandwidth_;
+
     static constexpr float lsb_ = 1 / 127.0f; 
 };
+
+template <typename T, size_t kSamplesChunkSize>
+inline void 
+Receiver<T, kSamplesChunkSize>::SetSampleRate(double sr_hz) {
+    sample_rate_ = sr_hz;
+    dev_->setSampleRate(SOAPY_SDR_RX, 0, sample_rate_);
+}
+
+template <typename T, size_t kSamplesChunkSize>
+inline void 
+Receiver<T, kSamplesChunkSize>::SetCenterFrequency(double cf_hz) {
+    center_frequency_ = cf_hz;
+    dev_->setFrequency(SOAPY_SDR_RX, 0, center_frequency_);
+}
+
+template <typename T, size_t kSamplesChunkSize>
+inline void 
+Receiver<T, kSamplesChunkSize>::SetBandwith(double bw_hz) {
+    bandwidth_ = bw_hz;
+    dev_->setBandwidth(SOAPY_SDR_RX, 0, bw_hz);
+}
 
 template <typename T, size_t kSamplesChunkSize>
 inline std::vector<std::complex<T>> 
