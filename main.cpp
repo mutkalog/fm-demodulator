@@ -2,6 +2,11 @@
 #include "receiver.h"
 #include <algorithm>
 #include <iostream>
+
+#define KFR_BASETYPE_F32
+
+#include <kfr/dsp/fir_design.hpp>
+#include <kfr/dsp/window.hpp>
 #include <kfr/io.hpp>
 #include <kfr/audio.hpp>
 
@@ -19,78 +24,96 @@ int target_rate = 44.1e3;
 int center_freq = 99.5e6;
 
 int main(int argc, char* argv[]) {
-    QCoreApplication app(argc, argv);
+    // QCoreApplication app(argc, argv);
 
     // FileInput<float> file_input("../../fm_rds_250k_1Msamples.iq");
-    FileInput<float> file_input("../../own_samples.iq");
-    auto buf = file_input.Read();
+    // FileInput<float> file_input("../../own_samples.iq");
+    // auto buf = file_input.Read();
 
 
+    size_t sample_rate = 800000;
+    constexpr size_t chunk_size  = 2048;
     std::ofstream output("../../own_samples.iq", std::ios_base::out | std::ios_base::binary);
-    Receiver<float, 1024> receiver(sample_rate, 102.5e6, 250e3);
-    for (size_t i = 0u; i != 1024u; ++i) {
+    Receiver<float, chunk_size> receiver(sample_rate * 1.0, 100.5e6, 1.75e6);
+    for (size_t i = 0u; i != 512u; ++i) receiver.Read();
+
+    // kfr::univector<float, 64> taps64;
+    // kfr::expression_handle<float> hann = kfr::to_handle(kfr::window_hann(taps64.size()));
+    //
+    // kfr::fir_lowpass(taps64, 0.15625, hann, true);
+    //
+    // kfr::filter_fir<std::complex<float>, float> filter(taps64);
+
+    for (size_t i = 0u; i != (sample_rate * 4u) / chunk_size; ++i) {
         auto samples = receiver.Read();
-        if (samples.size() > 0)
+        if (samples.size() > 0) {
+            // filter.apply(samples.data(), samples.size());
             output.write(reinterpret_cast<char*>(samples.data()), samples.size() * sizeof(decltype(samples[0])));
+        }
     }
 
+    // std::vector<double> dec1_samples(buf.size() / 6);
+    //
+    // for (size_t i = 0; i != buf.size(); ++i) {
+    //     decimated_samples[i] = demodulated_samples[i * 6];
+    // }
 
 
 
-    std::vector<float> demodulated_samples(buf.size() - 1);
-    for (size_t i = 1; i != buf.size(); ++i) {
-        /// @todo check what would be if we multiply by conj buf[i - 1]
-        // demodulated_samples[i - 1] = std::arg(buf[i] * std::conj(buf[i - 1]));
-        demodulated_samples[i - 1] = std::arg(buf[i - 1] * std::conj(buf[i]));
-    }
-
-    sample_rate /= 6;
-    std::vector<double> decimated_samples(demodulated_samples.size() / 6);
-
-    for (size_t i = 0; i != decimated_samples.size(); ++i) {
-        decimated_samples[i] = demodulated_samples[i * 6];
-    }
-
-    auto norm_denominator = *std::max_element(decimated_samples.begin(), decimated_samples.end(),
-            [](const auto& lhs, const auto& rhs) {
-                return std::abs(lhs) < std::abs(rhs);
-            });
-
-    std::cout << norm_denominator << std::endl;
-
-
-    auto factor = static_cast<int16_t>((1 << 16) - 1);
-    std::transform(decimated_samples.begin(), decimated_samples.end(), decimated_samples.begin(),
-            [norm_denominator](auto s){ return s / norm_denominator; });
-
-    kfr::audio_data_interleaved data(decimated_samples.data(), 1, decimated_samples.size());  
-    data.multiply(factor);
-
-    auto encoder = kfr::create_wave_encoder();
-    kfr::audiofile_format format;
-
-    format.container = kfr::audiofile_container::wave;
-    format.codec = kfr::audiofile_codec::lpcm;
-    format.bit_depth = 16;  // 16-bit PCM
-    format.sample_rate = 44100;
-    format.channels = 1;
-
-    auto opened = encoder->open("output.wav", format);
-    if (!opened) {
-        std::cerr << "Error opening file: " << kfr::to_string(opened.error()) << std::endl;
-        return 1;
-    }
-
-    auto written = encoder->write(data);
-    if (!written) {
-        std::cerr << "Error writing: " << kfr::to_string(written.error()) << std::endl;
-    }
-
-    auto closed = encoder->close();
-    if (closed) {
-        std::cout << "Wrote " << *closed << " frames" << std::endl;
-    }
-
+    // std::vector<float> demodulated_samples(buf.size() - 1);
+    // for (size_t i = 1; i != buf.size(); ++i) {
+    //     /// @todo check what would be if we multiply by conj buf[i - 1]
+    //     // demodulated_samples[i - 1] = std::arg(buf[i] * std::conj(buf[i - 1]));
+    //     demodulated_samples[i - 1] = std::arg(buf[i - 1] * std::conj(buf[i]));
+    // }
+    //
+    // sample_rate /= 6;
+    // std::vector<double> decimated_samples(demodulated_samples.size() / 6);
+    //
+    // for (size_t i = 0; i != decimated_samples.size(); ++i) {
+    //     decimated_samples[i] = demodulated_samples[i * 6];
+    // }
+    //
+    // auto norm_denominator = *std::max_element(decimated_samples.begin(), decimated_samples.end(),
+    //         [](const auto& lhs, const auto& rhs) {
+    //             return std::abs(lhs) < std::abs(rhs);
+    //         });
+    //
+    // std::cout << norm_denominator << std::endl;
+    //
+    //
+    // auto factor = static_cast<int16_t>((1 << 16) - 1);
+    // std::transform(decimated_samples.begin(), decimated_samples.end(), decimated_samples.begin(),
+    //         [norm_denominator](auto s){ return s / norm_denominator; });
+    //
+    // kfr::audio_data_interleaved data(decimated_samples.data(), 1, decimated_samples.size());  
+    // data.multiply(factor);
+    //
+    // auto encoder = kfr::create_wave_encoder();
+    // kfr::audiofile_format format;
+    //
+    // format.container = kfr::audiofile_container::wave;
+    // format.codec = kfr::audiofile_codec::lpcm;
+    // format.bit_depth = 16;  // 16-bit PCM
+    // format.sample_rate = 44100;
+    // format.channels = 1;
+    //
+    // auto opened = encoder->open("output.wav", format);
+    // if (!opened) {
+    //     std::cerr << "Error opening file: " << kfr::to_string(opened.error()) << std::endl;
+    //     return 1;
+    // }
+    //
+    // auto written = encoder->write(data);
+    // if (!written) {
+    //     std::cerr << "Error writing: " << kfr::to_string(written.error()) << std::endl;
+    // }
+    //
+    // auto closed = encoder->close();
+    // if (closed) {
+    //     std::cout << "Wrote " << *closed << " frames" << std::endl;
+    // }
+    //
     // QFile sourceFile;
     // sourceFile.setFileName("output.wav");
     // sourceFile.open(QIODevice::ReadOnly);

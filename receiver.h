@@ -4,6 +4,8 @@
 #include <SoapySDR/Device.hpp>
 #include <SoapySDR/Types.hpp>
 #include <SoapySDR/Formats.hpp>
+#include <QDebug>
+
 #include "input.h"
 
 
@@ -26,8 +28,26 @@ public:
             throw std::runtime_error("Unable to capture device");
 
         SetSampleRate(sample_rate);
-        SetCenterFrequency(center_frequency_);
-        SetBandwith(bandwidth_);
+        SetCenterFrequency(center_frequency);
+        SetBandwith(bandwidth);
+        // qDebug() << dev_->getBandwidth(SOAPY_SDR_RX, 0) << bandwidth_;
+        qDebug() << dev_->getSampleRate(SOAPY_SDR_RX, 0) << sample_rate_;
+        // for (const auto& r : dev_->getBandwidthRange(SOAPY_SDR_RX, 0)) {
+        //     qDebug() << r.minimum() << r.maximum() << r.step();
+        // }
+
+        
+        dev_->setGain(SOAPY_SDR_RX, 0, "LNA", 32); // IF 
+        dev_->setGain(SOAPY_SDR_RX, 0, "VGA", 50); // BB
+        dev_->setGain(SOAPY_SDR_RX, 0, "AMP", 0);  // RF
+
+        qDebug() << dev_->getGain(SOAPY_SDR_RX, 0) << bandwidth_;
+        for (const auto& r : dev_->listGains(SOAPY_SDR_RX, 0)) {
+            qDebug() << r << dev_->getGain(SOAPY_SDR_RX, 0, r);
+            auto range = dev_->getGainRange(SOAPY_SDR_RX, 0, r);
+            qDebug() << range.minimum() << range.maximum() << range.step();
+        }
+
 
         rx_stream_ = dev_->setupStream(SOAPY_SDR_RX, sample_type);
         
