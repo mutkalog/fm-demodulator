@@ -133,8 +133,8 @@ x_audio = np.angle(x_audio[0:-1] * np.conj(x_audio[1:])) # see https://wiki.gnur
 # x_audio = 0.5 * np.angle(x_audio[0:-1] * np.conj(x_audio[1:])) # see https://wiki.gnuradio.org/index.php/Quadrature_Demod
 
 # De-emphasis filter, H(s) = 1/(RC*s + 1), implemented as IIR via bilinear transform
-bz, az = bilinear(1, [75e-6, 1], fs=sample_rate)
-x_audio = lfilter(bz, az, x_audio)
+# bz, az = bilinear(1, [75e-6, 1], fs=sample_rate)
+# x_audio = lfilter(bz, az, x_audio)
 
 # decimate by 6 to get mono audio
 x_audio = x_audio[::6]
@@ -144,10 +144,11 @@ sample_rate_audio = sample_rate/6
 x_audio /= np.max(np.abs(x_audio))
 
 ## some machines want int16s
-# x_audio *= 32767
-# x_audio = x_audio.astype(np.int16)
-x_audio *= (2**31) - 1
-x_audio = x_audio.astype(np.int32)
+x_audio *= (2**15) - 1
+x_audio = x_audio.astype(np.int16)
+
+# x_audio *= (2**31) - 1
+# x_audio = x_audio.astype(np.int32)
 
 
 # Save to wav file, you can open this in Audacity for example
