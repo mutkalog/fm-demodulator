@@ -1,11 +1,10 @@
 #include "fileinput.h"
 #include "receiver.h"
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <kfr/base/reduce.hpp>
 #include <kfr/base/univector.hpp>
-
-#define KFR_BASETYPE_F32
 
 #include <kfr/dsp/fir_design.hpp>
 #include <kfr/dsp/window.hpp>
@@ -15,7 +14,10 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QAudioSink>
+#include <QAudioSource>
 #include <QDebug>
+#include <QBuffer>
+#include <qaudiodevice.h>
 #include <qmediadevices.h>
 
 #include <fstream>
@@ -54,7 +56,7 @@ int main(int argc, char* argv[]) {
     buf -= dc;
     qDebug() << "filter";
 
-    kfr::univector<kfr::f32, 64> taps64;
+    kfr::univector<kfr::f32, 250> taps64;
     kfr::expression_handle<kfr::f32> hann = kfr::to_handle(kfr::window_hann<kfr::f32>(taps64.size()));
 
     kfr::fir_lowpass(taps64, 0.15625, hann, true);
@@ -62,9 +64,19 @@ int main(int argc, char* argv[]) {
     kfr::filter_fir<kfr::f32, std::complex<kfr::f32>> filter(taps64);
 
     qDebug() << "apply";
+    auto start = std::chrono::steady_clock::now();
     filter.apply(buf);
 
+    // auto* ptr = buf.data();
+    // for (size_t i = 0; i != buf.size() / chunk_size; ++i) {
+    //     filter.apply(ptr, chunk_size);
+    // }
+
+    qDebug() << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+
     qDebug() << "decimating";
+
+
     sample_rate /= 3;
     std::vector<std::complex<kfr::f32>> samples(buf.size() / 3);
     for (size_t i = 0; i != samples.size(); ++i) {
@@ -92,11 +104,11 @@ int main(int argc, char* argv[]) {
     
     std::cout << norm_denominator << std::endl;
     
-    
-    auto factor = static_cast<int16_t>((1 << 16) - 1);
-    std::transform(decimated_samples.begin(), decimated_samples.end(), decimated_samples.begin(),
-            [norm_denominator](auto s){ return s / norm_denominator; });
+    QVector<int16_t> output(decimated_samples.size());
+    auto factor = static_cast<int16_t>((1 << 15) - 1);
 
+    std::transform(decimated_samples.begin(), decimated_samples.end(), output.begin(),
+            [norm_denominator, factor](auto s){ return static_cast<int16_t>((s / norm_denominator) * factor); });
 
     qDebug() << "writing";
     
@@ -128,25 +140,30 @@ int main(int argc, char* argv[]) {
     if (closed) {
         std::cout << "Wrote " << *closed << " frames" << std::endl;
     }
-    
+
     qDebug() << "done";
     
     // QFile sourceFile;
-    // sourceFile.setFileName("output.wav");
+    // sourceFile.setFileName("../../output.wav");
     // sourceFile.open(QIODevice::ReadOnly);
-    // 
-    // QAudioFormat outputFormat;
-    // outputFormat.setSampleFormat(QAudioFormat::Int16);
-    // outputFormat.setChannelCount(1);
-    // outputFormat.setSampleRate(44100);
-    // 
-    // QAudioDevice info(QMediaDevices::defaultAudioOutput());
-    // if (!info.isFormatSupported(outputFormat)) {
-    //     qWarning() << "Format not supported";
-    // }
-    // 
-    // QAudioSink audio(outputFormat);
+
+    QAudioFormat outputFormat;
+    outputFormat.setSampleFormat(QAudioFormat::Int16);
+    outputFormat.setChannelCount(1);
+    outputFormat.setSampleRate(sample_rate);
+
+    QAudioDevice info(QMediaDevices::defaultAudioOutput());
+    if (!info.isFormatSupported(outputFormat)) {
+        qWarning() << "Format not supported";
+    }
+
+    QBuffer b;
+    b.setData(reinterpret_cast<const char*>(output.data()), output.size() * sizeof(decltype(output[0])));
+    qDebug() << b.size();
+    b.open(QIODevice::ReadOnly);
+
+    QAudioSink audio(outputFormat);
     // audio.start(&sourceFile);
-    
-    // return app.exec();
+    audio.start(&b);
+    return app.exec();
 }
