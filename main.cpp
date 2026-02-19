@@ -7,6 +7,7 @@
 #include <kfr/base/univector.hpp>
 
 #include <kfr/dsp/fir_design.hpp>
+#include <kfr/dsp/special.hpp>
 #include <kfr/dsp/window.hpp>
 #include <kfr/io.hpp>
 #include <kfr/audio.hpp>
@@ -64,18 +65,21 @@ int main(int argc, char* argv[]) {
     kfr::filter_fir<kfr::f32, std::complex<kfr::f32>> filter(taps64);
 
     qDebug() << "apply";
+
     auto start = std::chrono::steady_clock::now();
     filter.apply(buf);
 
     // auto* ptr = buf.data();
     // for (size_t i = 0; i != buf.size() / chunk_size; ++i) {
     //     filter.apply(ptr, chunk_size);
+    //     ptr += chunk_size;
     // }
 
     qDebug() << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
 
-    qDebug() << "decimating";
 
+
+    qDebug() << "decimating";
 
     sample_rate /= 3;
     std::vector<std::complex<kfr::f32>> samples(buf.size() / 3);
@@ -89,12 +93,23 @@ int main(int argc, char* argv[]) {
         // demodulated_samples[i - 1] = std::arg(buf[i] * std::conj(buf[i - 1]));
         demodulated_samples[i - 1] = std::arg(samples[i - 1] * std::conj(samples[i]));
     }
+
+    
+    kfr::univector<kfr::f32> view = kfr::make_univector(demodulated_samples);
+
+    kfr::zpk analog;
+    analog.p = {kfr::complex<double>(-75e-6), kfr::complex<double>(-1)};
+    analog.k = 1.0;
+
+    auto digital = kfr::internal::bilinear(analog, sample_rate);
+    kfr::iir_params<kfr::f32> params = kfr::to_sos<kfr::f32>(digital);
+    kfr::univector<kfr::f32> iir_output = kfr::iir(view, params);
     
     sample_rate /= 6;
-    std::vector<double> decimated_samples(demodulated_samples.size() / 6);
+    std::vector<double> decimated_samples(view.size() / 6);
     
     for (size_t i = 0; i != decimated_samples.size(); ++i) {
-        decimated_samples[i] = demodulated_samples[i * 6];
+        decimated_samples[i] = view[i * 6];
     }
     
     auto norm_denominator = *std::max_element(decimated_samples.begin(), decimated_samples.end(),
