@@ -4,6 +4,7 @@
 #include <SoapySDR/Device.hpp>
 #include <SoapySDR/Types.hpp>
 #include <SoapySDR/Formats.hpp>
+
 #include <QDebug>
 
 #include "input.h"
@@ -63,7 +64,7 @@ public:
     void SetCenterFrequency(double cf_hz);
     void SetBandwith(double bw_hz);
 
-    std::vector<std::complex<T>> Read() override;
+    kfr::univector<kfr::complex<T>> Read() override;
 
 private:
     SoapySDR::Device* dev_;
@@ -98,11 +99,11 @@ Receiver<T, kSamplesChunkSize>::SetBandwith(double bw_hz) {
 }
 
 template <typename T, size_t kSamplesChunkSize>
-inline std::vector<std::complex<T>> 
+inline kfr::univector<kfr::complex<T>> 
 Receiver<T, kSamplesChunkSize>::Read() {
-    std::vector<std::complex<T>> parsedSamples(kSamplesChunkSize);
+    kfr::univector<kfr::complex<T>> parsedSamples(kSamplesChunkSize);
     /// @todo make different raw samples types 
-    std::vector<std::pair<int8_t, int8_t>> in(kSamplesChunkSize);
+    kfr::univector<std::pair<int8_t, int8_t>> in(kSamplesChunkSize);
 
     void*     buffs[] = {in.data()};
     int       flags   = 0;

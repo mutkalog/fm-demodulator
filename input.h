@@ -1,14 +1,12 @@
 #ifndef INPUT_H
 #define INPUT_H
 
-#include <vector>
-#include <complex>
-
+#include <kfr/base/univector.hpp>
 
 template <typename T>
 class Input {
 public:
-    virtual std::vector<std::complex<T>> Read() = 0;
+    virtual kfr::univector<kfr::complex<T>> Read() = 0;
 };
 
 

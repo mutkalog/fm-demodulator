@@ -16,8 +16,12 @@ if(NOT SOAPYSDR_LIB)
     message(FATAL_ERROR "SoapySDR library not found")
 endif()
 
-add_executable(demodulator main.cpp
+add_executable(demodulator 
+    samplerprocesser.h
+    main.cpp
     receiver.h receiver.cpp
+    receiverthread.h
+    samplerprocesser.cpp
 )
 
 

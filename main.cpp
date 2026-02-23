@@ -1,17 +1,18 @@
 #include "fileinput.h"
 #include "receiver.h"
+#include "receiverthread.h"
+
 #include <algorithm>
 #include <chrono>
 #include <iostream>
-#include <kfr/base/reduce.hpp>
-#include <kfr/base/univector.hpp>
-
-#include <kfr/dsp/fir_design.hpp>
-#include <kfr/dsp/special.hpp>
-#include <kfr/dsp/window.hpp>
-#include <kfr/io.hpp>
-#include <kfr/audio.hpp>
-
+// #include <kfr/base/reduce.hpp>
+// #include <kfr/base/univector.hpp>
+//
+// #include <kfr/dsp/fir_design.hpp>
+// #include <kfr/dsp/window.hpp>
+// #include <kfr/io.hpp>
+// #include <kfr/audio.hpp>
+//
 #include <QCoreApplication>
 #include <QFile>
 #include <QAudioSink>
@@ -20,165 +21,198 @@
 #include <QBuffer>
 #include <qaudiodevice.h>
 #include <qmediadevices.h>
+#include "samplerprocesser.h"
 
 #include <fstream>
+#include <qobject.h>
+#include <QThread>
 
 
 // int sample_rate = e3;
 // int target_rate = 44.1e3;
 // int center_freq = 99.5e6;
 
+size_t sample_rate = 800000;
+constexpr size_t chunk_size  = 2048;
+
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
-    // FileInput<float> file_input("../../fm_rds_250k_1Msamples.iq");
-    FileInput<kfr::f32> file_input("../../own_samples.iq");
-    kfr::univector<std::complex<kfr::f32>> buf = kfr::make_univector(file_input.Read());
-
-
-    size_t sample_rate = 800000;
-    constexpr size_t chunk_size  = 2048;
-    // std::ofstream output("../../own_samples.iq", std::ios_base::out | std::ios_base::binary);
+    // QThread* receiverThread = new QThread(&app);
+    SamplesPasser sp(sample_rate * 1.0, 100.5e6, 1.75e6, &app);
+    SamplesProcesser processer(sample_rate * 1.0, 125e3, 101, 75e-6, &app);
+    //
+    // // FileInput<float> file_input("../../fm_rds_250k_1Msamples.iq");
+    // // FileInput<kfr::f32> file_input("../../own_samples.iq");
+    // // kfr::univector<std::complex<kfr::f32>> buf = kfr::make_univector(file_input.Read());
+    //
+    //
+    // // std::ofstream output("../../own_samples.iq", std::ios_base::out | std::ios_base::binary);
     // Receiver<float, chunk_size> receiver(sample_rate * 1.0, 100.5e6, 1.75e6);
     // for (size_t i = 0u; i != 512u; ++i) receiver.Read();
-    // 
-    // for (size_t i = 0u; i != (sample_rate * 4u) / chunk_size; ++i) {
-    //     auto samples = receiver.Read();
-    //     if (samples.size() > 0) {
-    //         // filter.apply(samples.data(), samples.size());
-    //         output.write(reinterpret_cast<char*>(samples.data()), samples.size() * sizeof(decltype(samples[0])));
+    //
+    // kfr::univector<std::complex<kfr::f32>> buf(sample_rate * 4u);
+    //
+    // {
+    //     auto bufptr = buf.begin();
+    //     for (size_t i = 0u; i != (sample_rate * 4u) / chunk_size; ++i) {
+    //         auto samples = receiver.Read();
+    //
+    //         if (samples.size() > 0) {
+    //             std::copy(samples.begin(), samples.end(), bufptr);
+    //             bufptr += samples.size();
+    //             // buf.push_back(samples);
+    //             // filter.apply(samples.data(), samples.size());
+    //             // output.write(reinterpret_cast<char*>(samples.data()), samples.size() * sizeof(decltype(samples[0])));
+    //         }
     //     }
     // }
-
-    
-    qDebug() << "dsp";
-
-    auto dc = kfr::mean(buf);
-    buf -= dc;
-    qDebug() << "filter";
-
-    kfr::univector<kfr::f32, 250> taps64;
-    kfr::expression_handle<kfr::f32> hann = kfr::to_handle(kfr::window_hann<kfr::f32>(taps64.size()));
-
-    kfr::fir_lowpass(taps64, 0.15625, hann, true);
-
-    kfr::filter_fir<kfr::f32, std::complex<kfr::f32>> filter(taps64);
-
-    qDebug() << "apply";
-
-    auto start = std::chrono::steady_clock::now();
-    filter.apply(buf);
-
+    //
+    // qDebug() << "dsp";
+    //
+    // auto dc = kfr::mean(buf);
+    // buf -= dc;
+    // qDebug() << "filter";
+    //
+    // kfr::univector<kfr::f32, 250> taps64;
+    // kfr::expression_handle<kfr::f32> hann = kfr::to_handle(kfr::window_hann<kfr::f32>(taps64.size()));
+    //
+    // kfr::fir_lowpass(taps64, 0.15625, hann, true);
+    //
+    // kfr::filter_fir<kfr::f32, std::complex<kfr::f32>> filter(taps64);
+    //
+    // qDebug() << "apply";
+    // auto start = std::chrono::steady_clock::now();
+    // // filter.apply(buf);
+    //
     // auto* ptr = buf.data();
     // for (size_t i = 0; i != buf.size() / chunk_size; ++i) {
     //     filter.apply(ptr, chunk_size);
     //     ptr += chunk_size;
     // }
-
-    qDebug() << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
-
-
-
-    qDebug() << "decimating";
-
-    sample_rate /= 3;
-    std::vector<std::complex<kfr::f32>> samples(buf.size() / 3);
-    for (size_t i = 0; i != samples.size(); ++i) {
-        samples[i] = buf[i * 3];
-    }
-
-    std::vector<float> demodulated_samples(samples.size() - 1);
-    for (size_t i = 1; i != samples.size(); ++i) {
-        /// @todo check what would be if we multiply by conj buf[i - 1]
-        // demodulated_samples[i - 1] = std::arg(buf[i] * std::conj(buf[i - 1]));
-        demodulated_samples[i - 1] = std::arg(samples[i - 1] * std::conj(samples[i]));
-    }
-
-    
-    kfr::univector<kfr::f32> view = kfr::make_univector(demodulated_samples);
-
-    kfr::zpk analog;
-    analog.p = {kfr::complex<double>(-75e-6), kfr::complex<double>(-1)};
-    analog.k = 1.0;
-
-    auto digital = kfr::internal::bilinear(analog, sample_rate);
-    kfr::iir_params<kfr::f32> params = kfr::to_sos<kfr::f32>(digital);
-    kfr::univector<kfr::f32> iir_output = kfr::iir(view, params);
-    
-    sample_rate /= 6;
-    std::vector<double> decimated_samples(view.size() / 6);
-    
-    for (size_t i = 0; i != decimated_samples.size(); ++i) {
-        decimated_samples[i] = view[i * 6];
-    }
-    
-    auto norm_denominator = *std::max_element(decimated_samples.begin(), decimated_samples.end(),
-            [](const auto& lhs, const auto& rhs) {
-                return std::abs(lhs) < std::abs(rhs);
-            });
-    
-    std::cout << norm_denominator << std::endl;
-    
-    QVector<int16_t> output(decimated_samples.size());
-    auto factor = static_cast<int16_t>((1 << 15) - 1);
-
-    std::transform(decimated_samples.begin(), decimated_samples.end(), output.begin(),
-            [norm_denominator, factor](auto s){ return static_cast<int16_t>((s / norm_denominator) * factor); });
-
-    qDebug() << "writing";
-    
-    kfr::audio_data_interleaved data(decimated_samples.data(), 1, decimated_samples.size());  
-    data.multiply(factor);
-
-    auto encoder = kfr::create_wave_encoder();
-    kfr::audiofile_format format;
-
-    format.container = kfr::audiofile_container::wave;
-    format.codec = kfr::audiofile_codec::lpcm;
-    format.bit_depth = 16;  // 16-bit PCM
-    qDebug() << sample_rate;
-    format.sample_rate = sample_rate;
-    format.channels = 1;
-
-    auto opened = encoder->open("../../output.wav", format);
-    if (!opened) {
-        std::cerr << "Error opening file: " << kfr::to_string(opened.error()) << std::endl;
-        return 1;
-    }
-
-    auto written = encoder->write(data);
-    if (!written) {
-        std::cerr << "Error writing: " << kfr::to_string(written.error()) << std::endl;
-    }
-
-    auto closed = encoder->close();
-    if (closed) {
-        std::cout << "Wrote " << *closed << " frames" << std::endl;
-    }
-
-    qDebug() << "done";
-    
-    // QFile sourceFile;
-    // sourceFile.setFileName("../../output.wav");
-    // sourceFile.open(QIODevice::ReadOnly);
-
-    QAudioFormat outputFormat;
-    outputFormat.setSampleFormat(QAudioFormat::Int16);
-    outputFormat.setChannelCount(1);
-    outputFormat.setSampleRate(sample_rate);
-
-    QAudioDevice info(QMediaDevices::defaultAudioOutput());
-    if (!info.isFormatSupported(outputFormat)) {
-        qWarning() << "Format not supported";
-    }
-
-    QBuffer b;
-    b.setData(reinterpret_cast<const char*>(output.data()), output.size() * sizeof(decltype(output[0])));
-    qDebug() << b.size();
-    b.open(QIODevice::ReadOnly);
-
-    QAudioSink audio(outputFormat);
-    // audio.start(&sourceFile);
-    audio.start(&b);
-    return app.exec();
+    //
+    // qDebug() << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+    //
+    // qDebug() << "decimating";
+    //
+    //
+    // sample_rate /= 3;
+    // std::vector<std::complex<kfr::f32>> samples(buf.size() / 3);
+    // for (size_t i = 0; i != samples.size(); ++i) {
+    //     samples[i] = buf[i * 3];
+    // }
+    //
+    // std::vector<float> demodulated_samples(samples.size() - 1);
+    // for (size_t i = 1; i != samples.size(); ++i) {
+    //     /// @todo check what would be if we multiply by conj buf[i - 1]
+    //     // demodulated_samples[i - 1] = std::arg(buf[i] * std::conj(buf[i - 1]));
+    //     demodulated_samples[i - 1] = std::arg(samples[i - 1] * std::conj(samples[i]));
+    // }
+    //
+    // kfr::univector<kfr::f32> view = kfr::make_univector(demodulated_samples);
+    //
+    // kfr::zpk analog;
+    // analog.z = kfr::univector<kfr::complex<double>>{};
+    // analog.p = {kfr::complex<double>(-1.0 / 75.0e-6)};
+    // analog.k = 1.0;
+    //
+    // // auto digital = kfr::internal::bilinear(analog, sample_rate);
+    // // kfr::iir_params<kfr::f32> params = kfr::to_sos<kfr::f32>(digital);
+    // // kfr::univector<kfr::f32> iir_output = kfr::iir<kfr::f32>(view, params);
+    //
+    // auto a = std::exp(-1.0 / (sample_rate * 75.0e-6));
+    // auto b = 1.0 - a;
+    //
+    // kfr::univector<kfr::f32> iir_output(view.size());
+    // kfr::f32 prev = 0.0;
+    //
+    // for (size_t i = 0; i != view.size(); ++i) {
+    //     iir_output[i] = a * prev + b * view[i]; 
+    //     prev = iir_output[i];
+    // }
+    //
+    // sample_rate /= 6;
+    // std::vector<double> decimated_samples(iir_output.size() / 6);
+    // for (size_t i = 0; i != decimated_samples.size(); ++i) {
+    //     decimated_samples[i] = iir_output[i * 6];
+    // }
+    // 
+    // auto norm_denominator = (*std::max_element(decimated_samples.begin(), decimated_samples.end(),
+    //         [](const auto& lhs, const auto& rhs) {
+    //             return std::abs(lhs) < std::abs(rhs);
+    //         }));
+    //
+    // // auto norm_denominator = std::abs(*std::max_element(decimated_samples.begin(), decimated_samples.end(),
+    // //         [](const auto& lhs, const auto& rhs) {
+    // //             return std::abs(lhs) < std::abs(rhs);
+    // //         }));
+    // 
+    // std::cout << norm_denominator << std::endl;
+    //
+    // QVector<int16_t> output(decimated_samples.size());
+    // auto factor = static_cast<int16_t>((1 << 15) - 1);
+    //
+    // std::transform(decimated_samples.begin(), decimated_samples.end(), output.begin(),
+    //         [norm_denominator, factor](auto s){ return static_cast<int16_t>((s / norm_denominator) * factor); });
+    //
+    // std::transform(decimated_samples.begin(), decimated_samples.end(), decimated_samples.begin(),
+    //         [norm_denominator, factor](auto s){ return (s / norm_denominator); });
+    //
+    // qDebug() << "writing";
+    //
+    // kfr::audio_data_interleaved data(decimated_samples.data(), 1, decimated_samples.size());  
+    //
+    // auto encoder = kfr::create_wave_encoder();
+    // kfr::audiofile_format format;
+    //
+    //
+    // format.container = kfr::audiofile_container::wave;
+    // format.codec = kfr::audiofile_codec::lpcm;
+    // format.bit_depth = 16;  // 16-bit PCM
+    // qDebug() << sample_rate;
+    // format.sample_rate = sample_rate;
+    // format.channels = 1;
+    //
+    // auto opened = encoder->open("../../output.wav", format);
+    // if (!opened) {
+    //     std::cerr << "Error opening file: " << kfr::to_string(opened.error()) << std::endl;
+    //     return 1;
+    // }
+    //
+    // auto written = encoder->write(data);
+    // if (!written) {
+    //     std::cerr << "Error writing: " << kfr::to_string(written.error()) << std::endl;
+    // }
+    //
+    // auto closed = encoder->close();
+    // if (closed) {
+    //     std::cout << "Wrote " << *closed << " frames" << std::endl;
+    // }
+    //
+    // qDebug() << "done";
+    //
+    // // QFile sourceFile;
+    // // sourceFile.setFileName("../../output.wav");
+    // // sourceFile.open(QIODevice::ReadOnly);
+    //
+    // QAudioFormat outputFormat;
+    // outputFormat.setSampleFormat(QAudioFormat::Int16);
+    // outputFormat.setChannelCount(1);
+    // outputFormat.setSampleRate(sample_rate);
+    //
+    // QAudioDevice info(QMediaDevices::defaultAudioOutput());
+    // if (!info.isFormatSupported(outputFormat)) {
+    //     qWarning() << "Format not supported";
+    // }
+    //
+    // QBuffer buffer;
+    // buffer.setData(reinterpret_cast<const char*>(output.data()), output.size() * sizeof(decltype(output[0])));
+    // qDebug() << buffer.size();
+    // buffer.open(QIODevice::ReadOnly);
+    //
+    // QAudioSink audio(outputFormat);
+    // // audio.start(&sourceFile);
+    // audio.start(&buffer);
+    // return app.exec();
 }
