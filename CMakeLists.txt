@@ -7,14 +7,20 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Multimedia Core)
-
 find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
 find_package(KFR CONFIG REQUIRED)
+find_library(LIQUIDSDR_LIB liquid REQUIRED)
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -ffast-math")
 
 if(NOT SOAPYSDR_LIB)
     message(FATAL_ERROR "SoapySDR library not found")
 endif()
+
+if(NOT LIQUIDSDR_LIB)
+    message(FATAL_ERROR "liquid library not found")
+endif()
+
+message(${LIQUIDSDR_LIB} here)
 
 add_executable(demodulator 
     samplerprocesser.h
@@ -24,13 +30,12 @@ add_executable(demodulator
     samplerprocesser.cpp
 )
 
-
 target_link_libraries(demodulator PRIVATE 
     ${SOAPYSDR_LIB} 
+    ${LIQUIDSDR_LIB} 
     kfr kfr_dsp kfr_dft kfr_io kfr_audio
     Qt6::Core
     Qt6::Multimedia
-    Qt6::Core
 )
 
 include(GNUInstallDirs)
