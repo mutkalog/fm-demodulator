@@ -2,7 +2,7 @@
 #define RECEIVER_H
 
 #include <SoapySDR/Device.hpp>
-#include <SoapySDR/Types.hpp>
+// #include <SoapySDR/floatypes.hpp>
 #include <SoapySDR/Formats.hpp>
 
 #include <QDebug>
@@ -10,11 +10,12 @@
 #include "input.h"
 
 
-template <typename T, size_t kSamplesChunkSize>
-class Receiver : public Input<T>
+class Receiver : public Input
 {
 public:
-    Receiver(double sample_rate, double center_frequency, double bandwidth, const std::string& sample_type = SOAPY_SDR_CS8) {
+    Receiver(double sample_rate, double center_frequency, double bandwidth, size_t samplesChunkSize = 2048u, const std::string& sample_type = SOAPY_SDR_CS8) 
+        : m_samplesChunkSize(samplesChunkSize)
+    {
         SoapySDR::KwargsList results = SoapySDR::Device::enumerate();
 
         if (results.size() == 0) {
@@ -36,7 +37,6 @@ public:
         // for (const auto& r : dev_->getBandwidthRange(SOAPY_SDR_RX, 0)) {
         //     qDebug() << r.minimum() << r.maximum() << r.step();
         // }
-
         
         dev_->setGain(SOAPY_SDR_RX, 0, "LNA", 32); // IF 
         dev_->setGain(SOAPY_SDR_RX, 0, "VGA", 50); // BB
@@ -49,9 +49,7 @@ public:
             qDebug() << range.minimum() << range.maximum() << range.step();
         }
 
-
         rx_stream_ = dev_->setupStream(SOAPY_SDR_RX, sample_type);
-        
 
         if (rx_stream_ == nullptr)
             throw std::runtime_error("Cannot setup stream");
@@ -64,7 +62,7 @@ public:
     void SetCenterFrequency(double cf_hz);
     void SetBandwith(double bw_hz);
 
-    kfr::univector<kfr::complex<T>> Read() override;
+    QVector<std::complex<float>> read() override;
 
 private:
     SoapySDR::Device* dev_;
@@ -73,43 +71,40 @@ private:
     double sample_rate_;
     double center_frequency_;
     double bandwidth_;
+    size_t m_samplesChunkSize;
 
     static constexpr float lsb_ = 1 / 127.0f; 
 };
 
-template <typename T, size_t kSamplesChunkSize>
 inline void 
-Receiver<T, kSamplesChunkSize>::SetSampleRate(double sr_hz) {
+Receiver::SetSampleRate(double sr_hz) {
     sample_rate_ = sr_hz;
     dev_->setSampleRate(SOAPY_SDR_RX, 0, sample_rate_);
 }
 
-template <typename T, size_t kSamplesChunkSize>
 inline void 
-Receiver<T, kSamplesChunkSize>::SetCenterFrequency(double cf_hz) {
+Receiver::SetCenterFrequency(double cf_hz) {
     center_frequency_ = cf_hz;
     dev_->setFrequency(SOAPY_SDR_RX, 0, center_frequency_);
 }
 
-template <typename T, size_t kSamplesChunkSize>
 inline void 
-Receiver<T, kSamplesChunkSize>::SetBandwith(double bw_hz) {
+Receiver::SetBandwith(double bw_hz) {
     bandwidth_ = bw_hz;
     dev_->setBandwidth(SOAPY_SDR_RX, 0, bw_hz);
 }
 
-template <typename T, size_t kSamplesChunkSize>
-inline kfr::univector<kfr::complex<T>> 
-Receiver<T, kSamplesChunkSize>::Read() {
-    kfr::univector<kfr::complex<T>> parsedSamples(kSamplesChunkSize);
+inline QVector<std::complex<float>> 
+Receiver::read() {
+    QVector<std::complex<float>> parsedSamples(m_samplesChunkSize);
     /// @todo make different raw samples types 
-    kfr::univector<std::pair<int8_t, int8_t>> in(kSamplesChunkSize);
+    QVector<std::pair<int8_t, int8_t>> in(m_samplesChunkSize);
 
     void*     buffs[] = {in.data()};
     int       flags   = 0;
     long long time_ns;
 
-    int samples_read = dev_->readStream(rx_stream_, buffs, kSamplesChunkSize, flags, time_ns);
+    int samples_read = dev_->readStream(rx_stream_, buffs, m_samplesChunkSize, flags, time_ns);
 
     // if constexpr (g_enableDebugPrint)
         // printf("ret = %d, flags = %d, timeNs = %lld\n", samples_read, flags, time_ns);
@@ -120,6 +115,5 @@ Receiver<T, kSamplesChunkSize>::Read() {
 
     return parsedSamples;
 } 
-
 
 #endif // RECEIVER_H

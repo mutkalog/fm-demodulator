@@ -3,7 +3,6 @@
 
 #include <QDebug>
 #include <QObject>
-#include <kfr/base/univector.hpp>
 
 #include "receiver.h"
 
@@ -20,10 +19,10 @@ public:
     {}
 
 private:
-    Receiver<kfr::f32, 2048> m_receiver;
+    Receiver m_receiver;
 
 signals:
-    void samplesReady(kfr::univector<kfr::complex<kfr::f32>> samples);
+    void samplesReady(QVector<std::complex<float>> samples);
 
 public slots:
     void getSamplesReady();
@@ -33,7 +32,7 @@ public slots:
 inline void 
 SamplesPasser::getSamplesReady() 
 {
-    auto samples = m_receiver.Read();
+    auto samples = m_receiver.read();
 
     if (!samples.empty()) {
         emit samplesReady(samples);

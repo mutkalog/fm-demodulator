@@ -12,7 +12,7 @@
 #include <kfr/dsp/window.hpp>
 #include <kfr/io.hpp>
 #include <kfr/audio.hpp>
-//
+
 #include <liquid/liquid.h>
 
 #include <QCoreApplication>
@@ -21,6 +21,7 @@
 #include <QAudioSource>
 #include <QDebug>
 #include <QBuffer>
+#include <numeric>
 #include <qaudiodevice.h>
 #include <qmediadevices.h>
 // #include "samplerprocesser.h"
@@ -46,8 +47,8 @@ int main(int argc, char* argv[]) {
     // SamplesProcesser processer(sample_rate * 1.0, 125e3, 101, 75e-6, &app);
     //
     // // FileInput<float> file_input("../../fm_rds_250k_1Msamples.iq");
-    FileInput<kfr::f32> file_input("../../own_samples.iq");
-    kfr::univector<std::complex<kfr::f32>> buf = kfr::make_univector(file_input.Read());
+    FileInput file_input("../../own_samples.iq");
+    auto buf = file_input.read();
     //
     //
     // // std::ofstream output("../../own_samples.iq", std::ios_base::out | std::ios_base::binary);
@@ -73,8 +74,23 @@ int main(int argc, char* argv[]) {
 
     qDebug() << "dsp";
 
-    auto dc = kfr::mean(buf);
-    buf -= dc;
+    // kfr::univector<std::complex<float>> vec = kfr::make_univector(buf);
+    // auto dc = kfr::mean(vec);
+    // std::cout << dc << " mean kfr" << std::endl;
+    // (0.025737,-0.00811558) mean
+    // (0.0257295,-0.00811553) mean kfr
+    // vec -= dc;
+
+
+    std::complex<float> mean{};
+    mean = std::accumulate(buf.begin(), buf.end(), std::complex<float>{}) / static_cast<float>(buf.size());
+    std::cout << mean << " mean" << std::endl;
+
+    std::transform(buf.begin(), buf.end(), buf.begin(), [mean](auto& item) {
+            return item - mean;
+        }
+    );
+
     qDebug() << "filter";
 
     float cutoff = 0.15625f;
@@ -85,10 +101,13 @@ int main(int argc, char* argv[]) {
     firfilt_crcf filter = firfilt_crcf_create(taps.data(), tapsCount);
 
     auto start = std::chrono::steady_clock::now();
-    std::vector<std::complex<float>> fs(buf.size());
+    QVector<std::complex<float>> fs(buf.size());
+
+    qDebug() << "new ver";
+
     for (size_t i = 0; i != fs.size(); ++i) {
         firfilt_crcf_push(filter, buf[i]);
-        firfilt_crcf_execute(filter, &fs[i]);
+        firfilt_crcf_execute(filter, &buf[i]);
     }
 
     firfilt_crcf_destroy(filter);
@@ -114,9 +133,9 @@ int main(int argc, char* argv[]) {
     qDebug() << "decimating";
 
     sample_rate /= 3;
-    std::vector<std::complex<kfr::f32>> samples(fs.size() / 3);
+    std::vector<std::complex<float>> samples(buf.size() / 3);
     for (size_t i = 0; i != samples.size(); ++i) {
-        samples[i] = fs[i * 3];
+        samples[i] = buf[i * 3];
     }
 
     std::vector<float> demodulated_samples(samples.size() - 1);
@@ -126,12 +145,12 @@ int main(int argc, char* argv[]) {
         demodulated_samples[i - 1] = std::arg(samples[i - 1] * std::conj(samples[i]));
     }
 
-    kfr::univector<kfr::f32> view = kfr::make_univector(demodulated_samples);
+    std::vector<float> view = demodulated_samples;
 
-    kfr::zpk analog;
-    analog.z = kfr::univector<kfr::complex<double>>{};
-    analog.p = {kfr::complex<double>(-1.0 / 75.0e-6)};
-    analog.k = 1.0;
+    // kfr::zpk analog;
+    // analog.z = kfr::univector<kfr::complex<double>>{};
+    // analog.p = {kfr::complex<double>(-1.0 / 75.0e-6)};
+    // analog.k = 1.0;
 
     // auto digital = kfr::internal::bilinear(analog, sample_rate);
     // kfr::iir_params<kfr::f32> params = kfr::to_sos<kfr::f32>(digital);
@@ -140,13 +159,13 @@ int main(int argc, char* argv[]) {
     auto a = std::exp(-1.0 / (sample_rate * 75.0e-6));
     auto b = 1.0 - a;
 
-    kfr::univector<kfr::f32> iir_output(view.size());
-    kfr::f32 prev = 0.0;
-
+    std::vector<float> iir_output(view.size());
+    float prev = 0.0;
     for (size_t i = 0; i != view.size(); ++i) {
-        iir_output[i] = a * prev + b * view[i]; 
-        prev = iir_output[i];
+        view[i] = a * view[i - 1] + b * view[i]; 
+        prev = view[i];
     }
+    iir_output = std::move(view);
 
     sample_rate /= 6;
     std::vector<double> decimated_samples(iir_output.size() / 6);
@@ -175,36 +194,36 @@ int main(int argc, char* argv[]) {
     std::transform(decimated_samples.begin(), decimated_samples.end(), decimated_samples.begin(),
             [norm_denominator, factor](auto s){ return (s / norm_denominator); });
 
-    qDebug() << "writing";
+    // qDebug() << "writing";
+    //
+    // kfr::audio_data_interleaved data(decimated_samples.data(), 1, decimated_samples.size());  
+    //
+    // auto encoder = kfr::create_wave_encoder();
+    // kfr::audiofile_format format;
+    //
+    //
+    // format.container = kfr::audiofile_container::wave;
+    // format.codec = kfr::audiofile_codec::lpcm;
+    // format.bit_depth = 16;  // 16-bit PCM
+    // qDebug() << sample_rate;
+    // format.sample_rate = sample_rate;
+    // format.channels = 1;
+    //
+    // auto opened = encoder->open("../../output.wav", format);
+    // if (!opened) {
+    //     std::cerr << "Error opening file: " << kfr::to_string(opened.error()) << std::endl;
+    //     return 1;
+    // }
+    //
+    // auto written = encoder->write(data);
+    // if (!written) {
+    //     std::cerr << "Error writing: " << kfr::to_string(written.error()) << std::endl;
+    // }
 
-    kfr::audio_data_interleaved data(decimated_samples.data(), 1, decimated_samples.size());  
-
-    auto encoder = kfr::create_wave_encoder();
-    kfr::audiofile_format format;
-
-
-    format.container = kfr::audiofile_container::wave;
-    format.codec = kfr::audiofile_codec::lpcm;
-    format.bit_depth = 16;  // 16-bit PCM
-    qDebug() << sample_rate;
-    format.sample_rate = sample_rate;
-    format.channels = 1;
-
-    auto opened = encoder->open("../../output.wav", format);
-    if (!opened) {
-        std::cerr << "Error opening file: " << kfr::to_string(opened.error()) << std::endl;
-        return 1;
-    }
-
-    auto written = encoder->write(data);
-    if (!written) {
-        std::cerr << "Error writing: " << kfr::to_string(written.error()) << std::endl;
-    }
-
-    auto closed = encoder->close();
-    if (closed) {
-        std::cout << "Wrote " << *closed << " frames" << std::endl;
-    }
+    // auto closed = encoder->close();
+    // if (closed) {
+    //     std::cout << "Wrote " << *closed << " frames" << std::endl;
+    // }
 
     qDebug() << "done";
 
