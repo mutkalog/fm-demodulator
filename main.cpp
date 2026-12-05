@@ -112,22 +112,6 @@ int main(int argc, char* argv[]) {
 
     firfilt_crcf_destroy(filter);
 
-    // kfr::univector<kfr::f32, 250> taps64;
-    // kfr::expression_handle<kfr::f32> hann = kfr::to_handle(kfr::window_hann<kfr::f32>(taps64.size()));
-
-    // kfr::fir_lowpass(taps64, 0.15625, hann, true);
-
-    // kfr::filter_fir<kfr::f32, std::complex<kfr::f32>> filter(taps64);
-
-    qDebug() << "apply";
-    // filter.apply(buf);
-
-    // auto* ptr = buf.data();
-    // for (size_t i = 0; i != buf.size() / chunk_size; ++i) {
-    //     filter.apply(ptr, chunk_size);
-    //     ptr += chunk_size;
-    // }
-
     qDebug() << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
 
     qDebug() << "decimating";
@@ -152,10 +136,6 @@ int main(int argc, char* argv[]) {
     // analog.p = {kfr::complex<double>(-1.0 / 75.0e-6)};
     // analog.k = 1.0;
 
-    // auto digital = kfr::internal::bilinear(analog, sample_rate);
-    // kfr::iir_params<kfr::f32> params = kfr::to_sos<kfr::f32>(digital);
-    // kfr::univector<kfr::f32> iir_output = kfr::iir<kfr::f32>(view, params);
-
     auto a = std::exp(-1.0 / (sample_rate * 75.0e-6));
     auto b = 1.0 - a;
 
@@ -177,11 +157,6 @@ int main(int argc, char* argv[]) {
             [](const auto& lhs, const auto& rhs) {
                 return std::abs(lhs) < std::abs(rhs);
             }));
-
-    // auto norm_denominator = std::abs(*std::max_element(decimated_samples.begin(), decimated_samples.end(),
-    //         [](const auto& lhs, const auto& rhs) {
-    //             return std::abs(lhs) < std::abs(rhs);
-    //         }));
 
     std::cout << norm_denominator << std::endl;
 

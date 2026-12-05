@@ -37,7 +37,7 @@ public:
         // for (const auto& r : dev_->getBandwidthRange(SOAPY_SDR_RX, 0)) {
         //     qDebug() << r.minimum() << r.maximum() << r.step();
         // }
-        
+
         dev_->setGain(SOAPY_SDR_RX, 0, "LNA", 32); // IF 
         dev_->setGain(SOAPY_SDR_RX, 0, "VGA", 50); // BB
         dev_->setGain(SOAPY_SDR_RX, 0, "AMP", 0);  // RF
@@ -109,6 +109,9 @@ Receiver::read() {
     // if constexpr (g_enableDebugPrint)
         // printf("ret = %d, flags = %d, timeNs = %lld\n", samples_read, flags, time_ns);
 
+        dev_->setGain(SOAPY_SDR_RX, 0, "LNA", 32); // IF 
+        dev_->setGain(SOAPY_SDR_RX, 0, "VGA", 50); // BB
+        dev_->setGain(SOAPY_SDR_RX, 0, "AMP", 0);  // RF
     for (size_t i = 0; i != in.size(); ++i) {
         parsedSamples[i] = {static_cast<float>(in[i].first) * lsb_, static_cast<float>(in[i].second) * lsb_};
     }

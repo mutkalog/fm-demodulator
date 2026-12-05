@@ -1,19 +1,17 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(demodulator LANGUAGES CXX)
+project(demodulator)
 
-set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_AUTOMOC ON)
-
-find_package(Qt6 REQUIRED COMPONENTS Multimedia Core)
 find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
-find_package(KFR CONFIG REQUIRED)
+find_library(ALSA_LIB asound REQUIRED)
 find_library(LIQUIDSDR_LIB liquid REQUIRED)
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -ffast-math")
-
+set(CMAKE_C_FLAGS_RELEASE "-O3 -march=native -ffast-math")
 if(NOT SOAPYSDR_LIB)
     message(FATAL_ERROR "SoapySDR library not found")
+endif()
+
+if(NOT ALSA_LIB)
+    message(FATAL_ERROR "alsa library not found")
 endif()
 
 if(NOT LIQUIDSDR_LIB)
@@ -23,19 +21,19 @@ endif()
 message(${LIQUIDSDR_LIB} here)
 
 add_executable(demodulator 
-    samplerprocesser.h
-    main.cpp
-    receiver.h receiver.cpp
-    receiverthread.h
-    samplerprocesser.cpp
+    main.c
+    iq_file_dev.c
+    hackrf_one_dev.c
+    spsc_q.c
+    fm_thread.c
+    fm_receiver.c
 )
 
 target_link_libraries(demodulator PRIVATE 
     ${SOAPYSDR_LIB} 
     ${LIQUIDSDR_LIB} 
-    kfr kfr_dsp kfr_dft kfr_io kfr_audio
-    Qt6::Core
-    Qt6::Multimedia
+    m
+    ${ALSA_LIB} 
 )
 
 include(GNUInstallDirs)
@@ -43,3 +41,66 @@ install(TARGETS demodulator
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+#cmake_minimum_required(VERSION 3.16)
+#
+#project(demodulator LANGUAGES CXX)
+#
+#set(CMAKE_CXX_STANDARD 23)
+#set(CMAKE_CXX_STANDARD_REQUIRED ON)
+#set(CMAKE_AUTOMOC ON)
+#
+#find_package(Qt6 REQUIRED COMPONENTS Multimedia Core)
+#find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
+#find_package(KFR CONFIG REQUIRED)
+#find_library(LIQUIDSDR_LIB liquid REQUIRED)
+#set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -ffast-math")
+#
+##project(demodulator)
+##find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
+##find_library(ALSA_LIB asound REQUIRED)
+##find_library(LIQUIDSDR_LIB liquid REQUIRED)
+##set(CMAKE_C_FLAGS_RELEASE "-O3 -march=native -ffast-math")
+#if(NOT SOAPYSDR_LIB)
+#    message(FATAL_ERROR "SoapySDR library not found")
+#endif()
+#
+#if(NOT ALSA_LIB)
+#    message(FATAL_ERROR "alsa library not found")
+#endif()
+#
+#if(NOT LIQUIDSDR_LIB)
+#    message(FATAL_ERROR "liquid library not found")
+#endif()
+#
+#message(${LIQUIDSDR_LIB} here)
+#
+#add_executable(demodulator 
+#    samplerprocesser.h
+#    main.cpp
+#    receiver.h receiver.cpp
+#    receiverthread.h
+#    samplerprocesser.cpp
+#
+#    #main.c
+#    #iq_file_dev.c
+#)
+#
+#target_link_libraries(demodulator PRIVATE 
+#    ${SOAPYSDR_LIB} 
+#    ${LIQUIDSDR_LIB} 
+#    kfr kfr_dsp kfr_dft kfr_io kfr_audio
+#    Qt6::Core
+#    Qt6::Multimedia
+#
+#    #${SOAPYSDR_LIB} 
+#    #${LIQUIDSDR_LIB} 
+#    #m
+#    #${ALSA_LIB} 
+#)
+#
+#include(GNUInstallDirs)
+#install(TARGETS demodulator
+#    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+#    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+#)

@@ -3,6 +3,20 @@ from scipy.signal import resample_poly, firwin, bilinear, lfilter
 from scipy.io import wavfile
 import matplotlib.pyplot as plt
 
+x = np.fromfile('c_ex1.bin', dtype=np.float32)
+x /= np.max(np.abs(x))
+x *= (2**31) - 1
+x = x.astype(np.int32)
+sample_rate = 250e3
+sample_rate_audio = sample_rate/6
+
+wavfile.write('c1.wav', int(sample_rate_audio), x)
+
+x = np.fromfile('c_ex.bin', dtype=np.int32)
+# Save to wav file, you can open this in Audacity for example
+wavfile.write('c.wav', int(sample_rate_audio), x)
+exit(1)
+
 # Read in signal
 x = np.fromfile('fm_rds_250k_1Msamples.iq', dtype=np.complex64)
 sample_rate = 250e3
@@ -35,7 +49,8 @@ x_audio *= (2**31) - 1
 x_audio = x_audio.astype(np.int32)
 
 # Save to wav file, you can open this in Audacity for example
-wavfile.write('fm.wav', int(sample_rate_audio), x_audio)
+wavfile.write('fm1.wav', int(sample_rate_audio), x_audio)
+exit(0)
 
 
 
