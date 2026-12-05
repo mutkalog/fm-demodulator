@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(demodulator)
 
+find_package(Threads REQUIRED)
 find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
 find_library(ALSA_LIB asound REQUIRED)
 find_library(LIQUIDSDR_LIB liquid REQUIRED)
@@ -34,7 +35,19 @@ target_link_libraries(demodulator PRIVATE
     ${LIQUIDSDR_LIB} 
     m
     ${ALSA_LIB} 
+    Threads::Threads
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_spsc_queue tests/test_spsc_queue.c src/spsc_q.c)
+    target_include_directories(test_spsc_queue PRIVATE src)
+    target_link_libraries(test_spsc_queue PRIVATE Threads::Threads)
+    target_compile_features(test_spsc_queue PRIVATE c_std_11)
+    target_compile_options(test_spsc_queue PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME spsc_queue COMMAND test_spsc_queue)
+    set_tests_properties(spsc_queue PROPERTIES TIMEOUT 30)
+endif()
 
 include(GNUInstallDirs)
 install(TARGETS demodulator

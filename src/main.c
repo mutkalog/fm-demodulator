@@ -40,7 +40,9 @@ static inline float find_abs_max(float *samples_arr, size_t size) {
 #include "fm_receiver.h"
 void init_rcvr(void) {
     spsc_queue_t *rcvr_pipe = calloc(1, sizeof(spsc_queue_t));
-    int rc = spsc_queue_init(rcvr_pipe, 1024, DEFAULT_SAMPLES_CHUNK);
+    int rc = spsc_queue_init(
+        rcvr_pipe, 1024, DEFAULT_SAMPLES_CHUNK, sizeof(complex float)
+    );
     if(rc) {
         printf("failed to init rcvr pipe\n");
     }

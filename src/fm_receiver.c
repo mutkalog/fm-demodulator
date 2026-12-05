@@ -51,14 +51,22 @@ fm_thread_error_t fm_rcvr_thread_process(struct fm_thread_context *ctx) {
     chunk.samples = rcvr_ctx->rcv_buf;
 
     chunk.size = rcvr_ctx->ops->read(chunk.samples, rcvr_ctx->chunk);
-    if (chunk.size <= 0) {
+    if(chunk.size < 0) {
+        spsc_queue_abort(ctx->out_pipe);
+        return FM_THREAD_ERR_INIT;
+    }
+    if(chunk.size == 0) {
+        spsc_queue_close(ctx->out_pipe);
         return FM_THREAD_ERR_EOF;
     }
 
-    /// TODO: propper error handling
     spsc_queue_error_t rc = spsc_queue_produce(ctx->out_pipe, &chunk);
+    if(rc == SPSC_QUEUE_ERR_CLOSED || rc == SPSC_QUEUE_ERR_ABORTED) {
+        return FM_THREAD_ERR_EOF;
+    }
     if(rc) {
-        return FM_THREAD_ERR_OVERRUN;
+        spsc_queue_abort(ctx->out_pipe);
+        return FM_THREAD_ERR_INIT;
     }
 
     return FM_THREAD_ERR_OK;
