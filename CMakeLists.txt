@@ -21,12 +21,12 @@ endif()
 message(${LIQUIDSDR_LIB} here)
 
 add_executable(demodulator 
-    main.c
-    iq_file_dev.c
-    hackrf_one_dev.c
-    spsc_q.c
-    fm_thread.c
-    fm_receiver.c
+    src/main.c
+    src/iq_file_dev.c
+    src/hackrf_one_dev.c
+    src/spsc_q.c
+    src/fm_thread.c
+    src/fm_receiver.c
 )
 
 target_link_libraries(demodulator PRIVATE 
