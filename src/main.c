@@ -38,35 +38,62 @@ static inline float find_abs_max(float *samples_arr, size_t size) {
     return max_val;
 }
 #include "fm_receiver.h"
-void init_rcvr(void) {
-    spsc_queue_t *rcvr_pipe = calloc(1, sizeof(spsc_queue_t));
+static int init_rcvr(const char *path) {
+    spsc_queue_t rcvr_pipe;
     int rc = spsc_queue_init(
-        rcvr_pipe, 1024, DEFAULT_SAMPLES_CHUNK, sizeof(complex float)
+        &rcvr_pipe, 16, DEFAULT_SAMPLES_CHUNK, sizeof(complex float)
     );
     if(rc) {
-        printf("failed to init rcvr pipe\n");
+        fprintf(stderr, "failed to init rcvr pipe\n");
+        return EXIT_FAILURE;
     }
 
-    sdr_rcvr_open_params_t open_params = {
-        // .file_open_params.iq_file = "../../fm_rds_250k_1Msamples4.iq"
-        .file_open_params.iq_file = "../../own_samples4.iq",
-        .file_open_params.sample_size = 8
+    iq_file_ctx_t file_ctx = {0};
+    fm_rcvr_ctx_t rcvr_ctx = {
+        .open_params = {
+            .dev_type = SDR_RCVR_TYPE_FILE,
+            .file_open_params.iq_file = path,
+            .file_open_params.sample_size = sizeof(float complex)
+        },
+        .ops = &iq_file_ops,
+        .dev_ctx = &file_ctx
     };
-
-    fm_thread_context_t *ctx = calloc(1, sizeof(fm_thread_context_t));
-    ctx->in_pipe = NULL;
-    ctx->out_pipe = rcvr_pipe;
-
-    fm_rcvr_ctx_t *rcvr_ctx =
-        (fm_rcvr_ctx_t *) ctx->priv_data;
-    rcvr_ctx->open_params = open_params;
-
-    ctx->fm_thread_init = fm_rcvr_thread_init;
-    ctx->fm_thread_process = fm_rcvr_thread_process;
-    ctx->fm_thread_destroy = fm_rcvr_thread_destroy;
-
-    pthread_t tid = fm_thread_create(0, 1, ctx);
-    printf("created thread with tid %lX in %s\n", tid, __func__);
+    fm_thread_context_t ctx = {
+        .out_pipe = &rcvr_pipe,
+        .priv_data = &rcvr_ctx,
+        .fm_thread_init = fm_rcvr_thread_init,
+        .fm_thread_process = fm_rcvr_thread_process,
+        .fm_thread_destroy = fm_rcvr_thread_destroy
+    };
+    rc = fm_thread_create(&ctx);
+    if(rc) {
+        fprintf(stderr, "failed to start receiver: %s\n", strerror(rc));
+        spsc_queue_destroy(&rcvr_pipe);
+        return EXIT_FAILURE;
+    }
+    float complex samples[DEFAULT_SAMPLES_CHUNK];
+    samples_chunk_t block = {.samples = samples};
+    size_t total = 0;
+    spsc_queue_error_t queue_rc;
+    while((queue_rc = spsc_queue_consume(
+               &rcvr_pipe, &block, DEFAULT_SAMPLES_CHUNK
+           )) == SPSC_QUEUE_ERR_OK) {
+        total += (size_t) block.size;
+    }
+    if(queue_rc != SPSC_QUEUE_ERR_CLOSED) {
+        fm_thread_stop(&ctx);
+    }
+    fm_thread_error_t result = fm_thread_join(&ctx);
+    spsc_queue_destroy(&rcvr_pipe);
+    if(result != FM_THREAD_ERR_EOF || queue_rc != SPSC_QUEUE_ERR_CLOSED) {
+        fprintf(
+            stderr, "receiver failed: thread=%d source=%d\n",
+            result, rcvr_ctx.last_error
+        );
+        return EXIT_FAILURE;
+    }
+    printf("received %zu IQ samples\n", total);
+    return EXIT_SUCCESS;
 }
 
 int main(int argc, char *argv[]) {
@@ -88,9 +115,7 @@ int main(int argc, char *argv[]) {
     // pthread_t tid = fm_thread_create(0, 1, rcvr_ctx);
     // printf("created thread with tid %lX in %s\n", tid, __func__);
 
-    init_rcvr();
-    sleep(100);
-    exit(0);
+    return init_rcvr(argc > 1 ? argv[1] : "own_samples4.iq");
     sdr_rcvr_open_params_t open_params = {
         // .file_open_params.iq_file = "../../fm_rds_250k_1Msamples4.iq"
         .file_open_params.iq_file = "../../own_samples4.iq",
@@ -182,8 +207,8 @@ int main(int argc, char *argv[]) {
         printf("SMTH WENT WRONG\n");
     }
 
-    int fd = iq_file_ops.open(&open_params);
-    // int fd = hackrf_one_ops.open(&open_params);
+    iq_file_ctx_t file_ctx = {0};
+    int fd = iq_file_ops.open(&file_ctx, &open_params);
     if(fd) {
         printf("wrong fd\n");
     }
@@ -199,8 +224,8 @@ int main(int argc, char *argv[]) {
     int i = 0;
     while((read = iq_file_ops
                       // (read = hackrf_one_ops
-                      .read(data, DEFAULT_SAMPLES_CHUNK))
-          != 0) {
+                      .read(&file_ctx, data, DEFAULT_SAMPLES_CHUNK))
+          > 0) {
 
         printf("read %d\n", read);
         int samples_read = read;
@@ -291,4 +316,5 @@ int main(int argc, char *argv[]) {
         size_t chunk_size = samples_read;
         snd_pcm_sframes_t wrtn = snd_pcm_writei(pcm, res, chunk_size);
     }
+    iq_file_ops.close(&file_ctx);
 }

@@ -47,6 +47,28 @@ if(BUILD_TESTING)
     target_compile_options(test_spsc_queue PRIVATE -Wall -Wextra -Werror)
     add_test(NAME spsc_queue COMMAND test_spsc_queue)
     set_tests_properties(spsc_queue PROPERTIES TIMEOUT 30)
+
+    add_executable(test_source
+        tests/test_source.c
+        src/fm_receiver.c
+        src/fm_thread.c
+        src/iq_file_dev.c
+        src/spsc_q.c
+    )
+    target_include_directories(test_source PRIVATE src)
+    target_link_libraries(test_source PRIVATE Threads::Threads)
+    target_compile_features(test_source PRIVATE c_std_11)
+    target_compile_options(test_source PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME source COMMAND test_source)
+    set_tests_properties(source PROPERTIES TIMEOUT 30)
+
+    add_executable(test_hackrf_read tests/test_hackrf_read.c src/hackrf_one_dev.c)
+    target_include_directories(test_hackrf_read PRIVATE src)
+    target_link_libraries(test_hackrf_read PRIVATE ${SOAPYSDR_LIB})
+    target_compile_features(test_hackrf_read PRIVATE c_std_11)
+    target_compile_options(test_hackrf_read PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME hackrf_read COMMAND test_hackrf_read)
+    set_tests_properties(hackrf_read PROPERTIES TIMEOUT 30)
 endif()
 
 include(GNUInstallDirs)

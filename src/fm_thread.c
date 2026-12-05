@@ -1,71 +1,86 @@
-#define _GNU_SOURCE
-
-#include <unistd.h>
-#include <stdio.h>
 #include "fm_thread.h"
+#include <errno.h>
+
+static void abort_pipes(fm_thread_context_t *ctx) {
+    if(ctx->in_pipe) {
+        spsc_queue_abort(ctx->in_pipe);
+    }
+    if(ctx->out_pipe) {
+        spsc_queue_abort(ctx->out_pipe);
+    }
+}
 
 static void *thread_handler(void *data) {
-    fm_thread_context_t *ctx = (fm_thread_context_t *) data;
+    fm_thread_context_t *ctx = data;
     fm_thread_error_t rc = ctx->fm_thread_init(ctx);
 
     while(rc < FM_THREAD_ERR_CRIT
-          && atomic_load_explicit(&ctx->state, memory_order_relaxed)
-                 == FM_THREAD_ST_RUNNING) {
+          && atomic_load(&ctx->state) == FM_THREAD_ST_RUNNING) {
         rc = ctx->fm_thread_process(ctx);
-        if(rc != FM_THREAD_ERR_OK) {
-            printf(
-                "%s: %d error\n",
-                (rc < FM_THREAD_ERR_WARN   ? "INFO"
-                 : rc > FM_THREAD_ERR_CRIT ? "CRIT"
-                                           : "WARN"),
-                rc
-            );
-        }
     }
-
-    atomic_store_explicit(&ctx->state, FM_THREAD_ST_IDLE, memory_order_relaxed);
-
-    return (void *) ctx->fm_thread_destroy(ctx);
+    if(rc < FM_THREAD_ERR_CRIT
+       && atomic_load(&ctx->state) == FM_THREAD_ST_STOPPING) {
+        rc = FM_THREAD_ERR_STOPPED;
+    }
+    if(rc != FM_THREAD_ERR_OK && rc != FM_THREAD_ERR_EOF) {
+        abort_pipes(ctx);
+    }
+    fm_thread_error_t cleanup = ctx->fm_thread_destroy(ctx);
+    if(cleanup != FM_THREAD_ERR_OK
+       && (rc == FM_THREAD_ERR_OK || rc == FM_THREAD_ERR_EOF)) {
+        rc = cleanup;
+    }
+    if(rc == FM_THREAD_ERR_OK || rc == FM_THREAD_ERR_EOF) {
+        if(ctx->out_pipe) {
+            spsc_queue_close(ctx->out_pipe);
+        }
+    } else {
+        abort_pipes(ctx);
+    }
+    ctx->result = rc;
+    atomic_store(&ctx->state, FM_THREAD_ST_IDLE);
+    return NULL;
 }
 
-pthread_t fm_thread_create(
-    int core_id,
-    int prio,
-    fm_thread_context_t *thread_ctx
-) {
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setschedpolicy(&attr, SCHED_RR);
-
-    atomic_store_explicit(
-        &thread_ctx->state,
-        FM_THREAD_ST_RUNNING,
-        memory_order_relaxed
-    );
-
-    pthread_t tid;
-    int rc = pthread_create(&tid, &attr, thread_handler, (void *) thread_ctx);
-    if(rc) {
-        pthread_attr_destroy(&attr);
-        printf("error %d in %s\n", rc, __func__);
-        return 0;
+int fm_thread_create(fm_thread_context_t *ctx) {
+    if(!ctx || !ctx->priv_data || !ctx->fm_thread_init
+       || !ctx->fm_thread_process || !ctx->fm_thread_destroy) {
+        return EINVAL;
     }
-
-    cpu_set_t cpuset;
-    CPU_ZERO(&cpuset);
-    CPU_SET(0, &cpuset);
-    rc = pthread_setaffinity_np(tid, sizeof(cpu_set_t), &cpuset);
-    if(rc) {
-        atomic_store_explicit(
-            &thread_ctx->state,
-            FM_THREAD_ST_IDLE,
-            memory_order_relaxed
-        );
-        perror("pthread_setaffinity_np");
-        return 0;
+    if(ctx->started) {
+        return EBUSY;
     }
+    atomic_store(&ctx->state, FM_THREAD_ST_RUNNING);
+    ctx->result = FM_THREAD_ERR_OK;
+    int rc = pthread_create(&ctx->tid, NULL, thread_handler, ctx);
+    if(rc) {
+        atomic_store(&ctx->state, FM_THREAD_ST_IDLE);
+        ctx->result = FM_THREAD_ERR_SYSTEM;
+        return rc;
+    }
+    ctx->started = true;
+    return 0;
+}
 
-    thread_ctx->tid = tid;
-    pthread_attr_destroy(&attr);
-    return tid;
+void fm_thread_stop(fm_thread_context_t *ctx) {
+    if(!ctx || !ctx->started) {
+        return;
+    }
+    fm_thread_state_t expected = FM_THREAD_ST_RUNNING;
+    if(atomic_compare_exchange_strong(
+           &ctx->state, &expected, FM_THREAD_ST_STOPPING
+       )) {
+        abort_pipes(ctx);
+    }
+}
+
+fm_thread_error_t fm_thread_join(fm_thread_context_t *ctx) {
+    if(!ctx || !ctx->started) {
+        return FM_THREAD_ERR_INVALID;
+    }
+    if(pthread_join(ctx->tid, NULL)) {
+        return FM_THREAD_ERR_SYSTEM;
+    }
+    ctx->started = false;
+    return ctx->result;
 }

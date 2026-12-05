@@ -1,77 +1,72 @@
 #include "fm_receiver.h"
 #include <stdlib.h>
-#include "iq_file_dev.h"
-#include "hackrf_one_dev.h"
 
 fm_thread_error_t fm_rcvr_thread_init(struct fm_thread_context *ctx) {
-    if(!ctx) {
+    if(!ctx || !ctx->priv_data || !ctx->out_pipe
+       || !ctx->out_pipe->queue
+       || ctx->out_pipe->element_size != sizeof(float complex)) {
         return FM_THREAD_ERR_INVALID;
     }
-    if(!ctx->out_pipe) {
+    fm_rcvr_ctx_t *rcvr = ctx->priv_data;
+    rcvr->last_error = SDR_RCVR_ERR_OK;
+    if(!rcvr->ops || !rcvr->dev_ctx || !rcvr->ops->open
+       || !rcvr->ops->read || !rcvr->ops->close) {
         return FM_THREAD_ERR_INVALID;
     }
-
-    fm_rcvr_ctx_t *rcvr_ctx = (fm_rcvr_ctx_t *) ctx->priv_data;
-
-    rcvr_ctx->chunk = ctx->out_pipe->chunk_size_max;
-    rcvr_ctx->rcv_buf = calloc(rcvr_ctx->chunk, sizeof(complex float));
-    if(!rcvr_ctx->rcv_buf) {
+    rcvr->chunk = ctx->out_pipe->chunk_size_max;
+    rcvr->rcv_buf = calloc(rcvr->chunk, sizeof(*rcvr->rcv_buf));
+    if(!rcvr->rcv_buf) {
         return FM_THREAD_ERR_MEM;
     }
-
-    switch(rcvr_ctx->open_params.dev_type) {
-        case SDR_RCVR_TYPE_HACKRF:
-            rcvr_ctx->ops = &hackrf_one_ops;
-            break;
-        case SDR_RCVR_TYPE_FILE:
-            rcvr_ctx->ops = &iq_file_ops;
-            break;
-        default:
-            rcvr_ctx->ops = NULL;
-    }
-
-    if(!rcvr_ctx->ops) {
-        return FM_THREAD_ERR_INVALID;
-    }
-
-    int err = rcvr_ctx->ops->open(&rcvr_ctx->open_params);
-    if(err) {
+    rcvr->last_error = rcvr->ops->open(rcvr->dev_ctx, &rcvr->open_params);
+    if(rcvr->last_error != SDR_RCVR_ERR_OK) {
         return FM_THREAD_ERR_INIT;
     }
-
-    printf("end init\n");
+    rcvr->opened = true;
     return FM_THREAD_ERR_OK;
 }
 
 fm_thread_error_t fm_rcvr_thread_process(struct fm_thread_context *ctx) {
-    printf("start process\n");
-    static samples_chunk_t chunk;
-    static int i = 0;
-    fm_rcvr_ctx_t *rcvr_ctx = (fm_rcvr_ctx_t *) ctx->priv_data;
-    chunk.samples = rcvr_ctx->rcv_buf;
-
-    chunk.size = rcvr_ctx->ops->read(chunk.samples, rcvr_ctx->chunk);
-    if(chunk.size < 0) {
-        spsc_queue_abort(ctx->out_pipe);
-        return FM_THREAD_ERR_INIT;
+    fm_rcvr_ctx_t *rcvr = ctx->priv_data;
+    ssize_t count = rcvr->ops->read(
+        rcvr->dev_ctx, rcvr->rcv_buf, rcvr->chunk
+    );
+    if(count == -SDR_RCVR_ERR_TIMEOUT) {
+        return FM_THREAD_ERR_OK;
     }
-    if(chunk.size == 0) {
-        spsc_queue_close(ctx->out_pipe);
+    if(count < 0) {
+        rcvr->last_error = (sdr_rcvr_err_t) -count;
+        return FM_THREAD_ERR_IO;
+    }
+    if(count == 0) {
         return FM_THREAD_ERR_EOF;
     }
-
-    spsc_queue_error_t rc = spsc_queue_produce(ctx->out_pipe, &chunk);
+    if((size_t) count > rcvr->chunk) {
+        rcvr->last_error = SDR_RCVR_ERR_BAD_VAL;
+        return FM_THREAD_ERR_IO;
+    }
+    samples_chunk_t block = {.samples = rcvr->rcv_buf, .size = count};
+    spsc_queue_error_t rc = spsc_queue_produce(ctx->out_pipe, &block);
     if(rc == SPSC_QUEUE_ERR_CLOSED || rc == SPSC_QUEUE_ERR_ABORTED) {
-        return FM_THREAD_ERR_EOF;
+        return FM_THREAD_ERR_STOPPED;
     }
-    if(rc) {
-        spsc_queue_abort(ctx->out_pipe);
-        return FM_THREAD_ERR_INIT;
-    }
-
-    return FM_THREAD_ERR_OK;
+    return rc == SPSC_QUEUE_ERR_OK ? FM_THREAD_ERR_OK : FM_THREAD_ERR_SYSTEM;
 }
 
 fm_thread_error_t fm_rcvr_thread_destroy(struct fm_thread_context *ctx) {
-    return FM_THREAD_ERR_OK;
+    if(!ctx || !ctx->priv_data) {
+        return FM_THREAD_ERR_INVALID;
+    }
+    fm_rcvr_ctx_t *rcvr = ctx->priv_data;
+    sdr_rcvr_err_t rc = SDR_RCVR_ERR_OK;
+    if(rcvr->opened) {
+        rc = rcvr->ops->close(rcvr->dev_ctx);
+        rcvr->opened = false;
+        if(rcvr->last_error == SDR_RCVR_ERR_OK) {
+            rcvr->last_error = rc;
+        }
+    }
+    free(rcvr->rcv_buf);
+    rcvr->rcv_buf = NULL;
+    return rc == SDR_RCVR_ERR_OK ? FM_THREAD_ERR_OK : FM_THREAD_ERR_IO;
 }
