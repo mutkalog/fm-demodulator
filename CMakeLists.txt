@@ -28,6 +28,9 @@ add_executable(demodulator
     src/spsc_q.c
     src/fm_thread.c
     src/fm_receiver.c
+    src/fm_sink.c
+    src/wav_file_sink.c
+    src/alsa_sink.c
 )
 
 target_link_libraries(demodulator PRIVATE 
@@ -69,6 +72,36 @@ if(BUILD_TESTING)
     target_compile_options(test_hackrf_read PRIVATE -Wall -Wextra -Werror)
     add_test(NAME hackrf_read COMMAND test_hackrf_read)
     set_tests_properties(hackrf_read PROPERTIES TIMEOUT 30)
+
+    add_executable(test_sink
+        tests/test_sink.c
+        src/fm_sink.c
+        src/wav_file_sink.c
+        src/alsa_sink.c
+        src/fm_thread.c
+        src/spsc_q.c
+    )
+    target_include_directories(test_sink PRIVATE src)
+    target_link_libraries(test_sink PRIVATE Threads::Threads ${ALSA_LIB})
+    target_compile_features(test_sink PRIVATE c_std_11)
+    target_compile_options(test_sink PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME sink COMMAND test_sink)
+    set_tests_properties(sink PROPERTIES TIMEOUT 30)
+
+    add_executable(test_alsa_recovery tests/test_alsa_recovery.c src/alsa_sink.c)
+    target_include_directories(test_alsa_recovery PRIVATE src)
+    target_link_libraries(test_alsa_recovery PRIVATE ${ALSA_LIB})
+    target_compile_features(test_alsa_recovery PRIVATE c_std_11)
+    target_compile_options(test_alsa_recovery PRIVATE -Wall -Wextra -Werror)
+    target_link_options(test_alsa_recovery PRIVATE
+        -Wl,--wrap=snd_pcm_writei
+        -Wl,--wrap=snd_pcm_wait
+        -Wl,--wrap=snd_pcm_prepare
+        -Wl,--wrap=snd_pcm_resume
+        -Wl,--wrap=snd_pcm_drain
+    )
+    add_test(NAME alsa_recovery COMMAND test_alsa_recovery)
+    set_tests_properties(alsa_recovery PROPERTIES TIMEOUT 30)
 endif()
 
 include(GNUInstallDirs)
