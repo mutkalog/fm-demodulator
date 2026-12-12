@@ -14,6 +14,16 @@ static void *thread_handler(void *data) {
     fm_thread_context_t *ctx = data;
     fm_thread_error_t rc = ctx->fm_thread_init(ctx);
 
+    if(rc == FM_THREAD_ERR_OK) {
+        fm_thread_state_t expected = FM_THREAD_ST_STARTING;
+        if(!atomic_compare_exchange_strong(
+               &ctx->state,
+               &expected,
+               FM_THREAD_ST_RUNNING
+           )) {
+            rc = FM_THREAD_ERR_STOPPED;
+        }
+    }
     while(rc < FM_THREAD_ERR_CRIT
           && atomic_load(&ctx->state) == FM_THREAD_ST_RUNNING) {
         rc = ctx->fm_thread_process(ctx);
@@ -50,7 +60,7 @@ int fm_thread_create(fm_thread_context_t *ctx) {
     if(ctx->started) {
         return EBUSY;
     }
-    atomic_store(&ctx->state, FM_THREAD_ST_RUNNING);
+    atomic_store(&ctx->state, FM_THREAD_ST_STARTING);
     ctx->result = FM_THREAD_ERR_OK;
     int rc = pthread_create(&ctx->tid, NULL, thread_handler, ctx);
     if(rc) {
@@ -66,11 +76,16 @@ void fm_thread_stop(fm_thread_context_t *ctx) {
     if(!ctx || !ctx->started) {
         return;
     }
-    fm_thread_state_t expected = FM_THREAD_ST_RUNNING;
-    if(atomic_compare_exchange_strong(
-           &ctx->state, &expected, FM_THREAD_ST_STOPPING
-       )) {
-        abort_pipes(ctx);
+    fm_thread_state_t state = atomic_load(&ctx->state);
+    while(state == FM_THREAD_ST_STARTING || state == FM_THREAD_ST_RUNNING) {
+        if(atomic_compare_exchange_weak(
+               &ctx->state,
+               &state,
+               FM_THREAD_ST_STOPPING
+           )) {
+            abort_pipes(ctx);
+            break;
+        }
     }
 }
 

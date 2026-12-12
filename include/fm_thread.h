@@ -22,6 +22,7 @@ typedef enum {
 
 typedef enum {
     FM_THREAD_ST_IDLE = 0,
+    FM_THREAD_ST_STARTING,
     FM_THREAD_ST_RUNNING,
     FM_THREAD_ST_STOPPING,
 } fm_thread_state_t;

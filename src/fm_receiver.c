@@ -1,4 +1,5 @@
 #include "fm_receiver.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 fm_thread_error_t fm_rcvr_thread_init(struct fm_thread_context *ctx) {
@@ -32,22 +33,27 @@ fm_thread_error_t fm_rcvr_thread_process(struct fm_thread_context *ctx) {
         rcvr->dev_ctx, rcvr->rcv_buf, rcvr->chunk
     );
     if(count == -SDR_RCVR_ERR_TIMEOUT) {
+        printf("count == -SDR_RCVR_ERR_TIMEOUT\n");
         return FM_THREAD_ERR_OK;
     }
     if(count < 0) {
         rcvr->last_error = (sdr_rcvr_err_t) -count;
+        printf("count < 0\n");
         return FM_THREAD_ERR_IO;
     }
     if(count == 0) {
+        printf("DEBUG: count == 0\n");
         return FM_THREAD_ERR_EOF;
     }
     if((size_t) count > rcvr->chunk) {
+        printf("DEBUG: count > rcvr->chunk\n");
         rcvr->last_error = SDR_RCVR_ERR_BAD_VAL;
         return FM_THREAD_ERR_IO;
     }
     samples_chunk_t block = {.samples = rcvr->rcv_buf, .size = count};
     spsc_queue_error_t rc = spsc_queue_produce(ctx->out_pipe, &block);
     if(rc == SPSC_QUEUE_ERR_CLOSED || rc == SPSC_QUEUE_ERR_ABORTED) {
+        printf("rc == SPSC_QUEUE_ERR_CLOSED || rc ==\n");
         return FM_THREAD_ERR_STOPPED;
     }
     return rc == SPSC_QUEUE_ERR_OK ? FM_THREAD_ERR_OK : FM_THREAD_ERR_SYSTEM;
