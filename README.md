@@ -4,13 +4,15 @@ A mono FM receiver for Linux, written in C. Listen live with a HackRF One
 or play back a raw IQ recording. Audio goes to the default ALSA device
 unless you specify a WAV file.
 
+![Live waterfall from 99.4 to 107.4 MHz on a HackRF One tuned to 103.4 MHz](screenshots/tui.png)
+
 ## Build and test
 
 On Ubuntu 24.04:
 
 ```sh
 sudo apt install build-essential cmake gengetopt python3 \
-    libliquid-dev libsoapysdr-dev libasound2-dev
+    libliquid-dev libsoapysdr-dev libasound2-dev libncurses-dev
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
@@ -21,11 +23,15 @@ For live reception, install `soapysdr-module-hackrf` as well.
 
 ## Usage
 
-Tune to 100.5 MHz and listen through ALSA:
+Tune a HackRF One to 103.4 MHz at 8 MS/s, as shown above:
 
 ```sh
-./build/demodulator --hackrf --frequency 100.5e6
+./build/demodulator --tui --hackrf --frequency 103.4e6 --sample-rate 8000000
 ```
+
+Press `q` to quit. Omit `--tui` to listen without the waterfall.
+For IQ files, the waterfall shows frequency offsets from the center of
+the recording. Use a UTF-8 terminal with 256 colors for best results.
 
 Convert an IQ recording captured at 2 MS/s to WAV:
 

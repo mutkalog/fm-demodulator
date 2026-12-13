@@ -30,4 +30,9 @@ if(Python3_Interpreter_FOUND)
                 $<TARGET_FILE:demodulator>
     )
     set_tests_properties(cli PROPERTIES TIMEOUT 60)
+    add_test(NAME tui
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_tui.py
+                $<TARGET_FILE:demodulator>
+    )
+    set_tests_properties(tui PROPERTIES TIMEOUT 30)
 endif()

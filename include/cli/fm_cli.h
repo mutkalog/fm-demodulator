@@ -6,6 +6,7 @@
 typedef struct {
     char *file;
     bool hackrf;
+    bool tui;
     double frequency;
     char *wav;
     char *audio;

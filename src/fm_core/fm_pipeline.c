@@ -57,6 +57,7 @@ static fm_pipeline_error_t pipeline_init(
                                                 : FM_PIPELINE_INVALID;
     }
     pipeline->dsp.params = config->dsp;
+    pipeline->dsp.monitor = config->monitor;
     pipeline->threads[PIPELINE_SOURCE] = (fm_thread_context_t
     ){.out_pipe = &pipeline->iq,
       .priv_data = config->source,
@@ -79,9 +80,27 @@ static fm_pipeline_error_t pipeline_init(
     return FM_PIPELINE_OK;
 }
 
+static bool pipeline_should_stop(pipeline_t *pipeline) {
+    const fm_pipeline_config_t *config = pipeline->config;
+    if(config->stop_requested && atomic_load(config->stop_requested)) {
+        return true;
+    }
+    if(!config->monitor || !config->monitor->update) {
+        return false;
+    }
+    fm_pipeline_snapshot_t snapshot = {
+        .source = atomic_load(&pipeline->threads[PIPELINE_SOURCE].state),
+        .dsp = atomic_load(&pipeline->threads[PIPELINE_DSP].state),
+        .sink = atomic_load(&pipeline->threads[PIPELINE_SINK].state),
+        .iq_count = fm_spsc_queue_count(&pipeline->iq),
+        .pcm_count = fm_spsc_queue_count(&pipeline->pcm),
+        .queue_size = config->queue_size
+    };
+    return config->monitor->update(config->monitor->ctx, &snapshot);
+}
+
 static void pipeline_check(pipeline_t *pipeline) {
-    if(pipeline->status == FM_PIPELINE_OK && pipeline->config->stop_requested
-       && atomic_load(pipeline->config->stop_requested)) {
+    if(pipeline->status == FM_PIPELINE_OK && pipeline_should_stop(pipeline)) {
         pipeline->status = FM_PIPELINE_STOPPED;
         pipeline_stop(pipeline);
     }

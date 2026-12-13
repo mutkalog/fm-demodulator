@@ -3,6 +3,7 @@
 #include "fm_pipeline.h"
 #include "fm_hackrf_one_dev.h"
 #include "fm_iq_file_dev.h"
+#include "fm_tui.h"
 #include "fm_wav_file_sink.h"
 #include <string.h>
 #include <signal.h>
@@ -29,14 +30,13 @@ static int run_receiver(const fm_cli_options_t *options) {
         .dev_ctx = &file_ctx
     };
     if(options->hackrf) {
-        rcvr_ctx.open_params = (fm_sdr_rcvr_open_params_t) {
-            .dev_type = FM_SDR_RCVR_TYPE_HACKRF,
-            .hw_open_params = {
-                .sample_rate = options->dsp.iq_rate,
-                .center_frequency = options->frequency,
-                .bandwidth = options->dsp.iq_rate
-            }
-        };
+        rcvr_ctx.open_params = (fm_sdr_rcvr_open_params_t
+        ){.dev_type = FM_SDR_RCVR_TYPE_HACKRF,
+          .hw_open_params = {
+              .sample_rate = options->dsp.iq_rate,
+              .center_frequency = options->frequency,
+              .bandwidth = options->dsp.iq_rate
+          }};
         rcvr_ctx.ops = &fm_hackrf_one_ops;
         rcvr_ctx.dev_ctx = &hackrf_ctx;
     }
@@ -73,13 +73,25 @@ static int run_receiver(const fm_cli_options_t *options) {
         .queue_size = 16,
         .stop_requested = &stop_signal
     };
+    fm_pipeline_monitor_t monitor;
+    if(options->tui) {
+        if(!fm_tui_open(&monitor, options)) {
+            sigaction(SIGTERM, &previous_term, NULL);
+            sigaction(SIGINT, &previous_int, NULL);
+            return EXIT_FAILURE;
+        }
+        config.monitor = &monitor;
+    }
     fm_pipeline_result_t result;
     fm_pipeline_error_t status = fm_pipeline_run(&config, &result);
+    if(options->tui) {
+        fm_tui_close(&monitor);
+    }
     sigaction(SIGTERM, &previous_term, NULL);
     sigaction(SIGINT, &previous_int, NULL);
     int signal_number = atomic_load(&stop_signal);
-    if(status == FM_PIPELINE_STOPPED && signal_number) {
-        return 128 + signal_number;
+    if(status == FM_PIPELINE_STOPPED) {
+        return signal_number ? 128 + signal_number : EXIT_SUCCESS;
     }
     if(status != FM_PIPELINE_OK) {
         fprintf(

@@ -6,6 +6,7 @@ find_package(Threads REQUIRED)
 find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
 find_library(ALSA_LIB asound REQUIRED)
 find_library(LIQUIDSDR_LIB liquid REQUIRED)
+find_library(NCURSESW_LIB ncursesw REQUIRED)
 find_program(GENGETOPT_EXECUTABLE NAMES gengetopt REQUIRED)
 
 include(CTest)
@@ -86,14 +87,15 @@ add_custom_command(
 add_executable(demodulator
     src/fm_main.c
     src/cli/fm_cli.c
+    src/tui/fm_tui.c
     "${FM_GENERATED_DIR}/fm_cmdline.c"
     "${FM_GENERATED_DIR}/fm_cmdline.h"
 )
-target_include_directories(demodulator PRIVATE include/cli "${FM_GENERATED_DIR}")
-set_source_files_properties(src/cli/fm_cli.c PROPERTIES
+target_include_directories(demodulator PRIVATE include/cli include/tui "${FM_GENERATED_DIR}")
+set_source_files_properties(src/cli/fm_cli.c src/tui/fm_tui.c PROPERTIES
     COMPILE_OPTIONS "-fno-finite-math-only"
 )
-target_link_libraries(demodulator PRIVATE fm_core fm_devices)
+target_link_libraries(demodulator PRIVATE fm_core fm_devices ${NCURSESW_LIB} ${LIQUIDSDR_LIB} m)
 
 foreach(target fm_utils fm_devices fm_core demodulator)
     target_compile_features(${target} PUBLIC c_std_11)

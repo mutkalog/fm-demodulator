@@ -11,3 +11,4 @@ option "audio-rate" a "PCM rate in Hz" string default="48000" optional
 option "deemphasis" d "Deemphasis in microseconds: 50 or 75" string default="75" optional
 option "wav" o "Write PCM16 mono WAV" string optional
 option "audio" p "ALSA device" string default="default" optional
+option "tui" - "Show the live waterfall and receiver status" flag off

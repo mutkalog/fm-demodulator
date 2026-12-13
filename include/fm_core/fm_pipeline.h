@@ -9,6 +9,23 @@
 #define FM_PIPELINE_CHECK_INTERVAL_MS 10
 
 typedef struct {
+    fm_thread_state_t source;
+    fm_thread_state_t dsp;
+    fm_thread_state_t sink;
+    uint32_t iq_count;
+    uint32_t pcm_count;
+    uint32_t queue_size;
+} fm_pipeline_snapshot_t;
+
+typedef struct {
+    void *ctx;
+    /** Called on the coordinator; return true to request shutdown. */
+    bool (*update)(void *ctx, const fm_pipeline_snapshot_t *snapshot);
+    /** Called concurrently on the DSP worker; never block or retain iq. */
+    void (*samples)(void *ctx, const float complex *iq, size_t count);
+} fm_pipeline_monitor_t;
+
+typedef struct {
     fm_rcvr_ctx_t *source;
     fm_sink_ctx_t *sink;
     fm_dsp_params_t dsp;
@@ -16,6 +33,7 @@ typedef struct {
     uint32_t queue_size;
     const atomic_int
         *stop_requested; /**< Nonzero requests stop; NULL disables. */
+    const fm_pipeline_monitor_t *monitor; /**< Optional, owned until join. */
 } fm_pipeline_config_t;
 
 typedef enum {

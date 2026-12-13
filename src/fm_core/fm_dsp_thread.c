@@ -40,6 +40,9 @@ fm_thread_error_t fm_dsp_thread_process(fm_thread_context_t *ctx) {
     if(atomic_load(&ctx->state) != FM_THREAD_ST_RUNNING) {
         return FM_THREAD_ERR_STOPPED;
     }
+    if(dsp->monitor && dsp->monitor->samples) {
+        dsp->monitor->samples(dsp->monitor->ctx, dsp->iq, (size_t) block.size);
+    }
     size_t written = 0;
     dsp->last_error = fm_dsp_process(
         &dsp->dsp,
