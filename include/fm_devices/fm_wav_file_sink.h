@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pcm_sink.h"
+#include "fm_pcm_sink.h"
 #include <stdio.h>
 
 typedef struct {
@@ -8,6 +8,6 @@ typedef struct {
     uint32_t sample_rate;
     uint32_t data_bytes;
     uint8_t buffer[4096];
-} wav_file_sink_ctx_t;
+} fm_wav_file_sink_ctx_t;
 
-extern const pcm_sink_ops_t wav_file_sink_ops;
+extern const fm_pcm_sink_ops_t fm_wav_file_sink_ops;

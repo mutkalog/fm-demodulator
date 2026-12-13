@@ -88,7 +88,25 @@ with tempfile.TemporaryDirectory(prefix="cli-test-", dir=Path.cwd()) as temp:
     run("--file", iq, "--wav", directory / "missing" / "out.wav", success=False)
     run("--file", iq, "--sample-rate", 0, success=False)
     run("--file", iq, "--deemphasis", 51, success=False)
-    run("--hackrf", "--frequency", "nan", success=False)
+    for frequency in ("nan", "inf", "-inf", "0", "-1", "100e6junk"):
+        result = run("--hackrf", "--frequency", frequency, success=False)
+        assert result.returncode == 2, result.stderr
+    for args in (
+        (),
+        ("--hackrf",),
+        ("--file", iq, "--hackrf"),
+        ("--file", iq, str(iq)),
+        ("--file", iq, "--frequency", "100e6"),
+        ("--file", iq, "--wav", output, "--audio", "null"),
+        ("--file", iq, "--file", iq),
+        ("--file", iq, "--sample-rate", "4294967296"),
+        ("--file", iq, "--audio-rate", "-1"),
+        ("--file", iq, "--sample-rate", "800000junk"),
+        ("--unknown",),
+        ("--file",),
+    ):
+        result = run(*args, success=False)
+        assert result.returncode == 2, result.stderr
     run("--file", iq, "--wav", iq, success=False)
     alias = directory / "alias.iq"
     os.link(iq, alias)

@@ -1,16 +1,16 @@
 #pragma once
 
 #include "fm_thread.h"
-#include "sdr_dev.h"
+#include "fm_sdr_dev.h"
 
 struct fm_rcvr_ctx {
-    sdr_rcvr_open_params_t open_params;
-    const sdr_rcvr_ops_t* ops;
+    fm_sdr_rcvr_open_params_t open_params;
+    const fm_sdr_rcvr_ops_t *ops;
     void *dev_ctx;
-    complex float* rcv_buf;
+    complex float *rcv_buf;
     uint32_t chunk;
     bool opened;
-    sdr_rcvr_err_t last_error; /**< Read after join. */
+    fm_sdr_rcvr_err_t last_error; /**< Read after join. */
 };
 typedef struct fm_rcvr_ctx fm_rcvr_ctx_t;
 

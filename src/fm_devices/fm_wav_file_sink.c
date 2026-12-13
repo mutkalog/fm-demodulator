@@ -1,4 +1,4 @@
-#include "wav_file_sink.h"
+#include "fm_wav_file_sink.h"
 #include <string.h>
 
 static void put_u32(uint8_t *out, uint32_t value) {
@@ -7,7 +7,7 @@ static void put_u32(uint8_t *out, uint32_t value) {
     }
 }
 
-static int write_header(wav_file_sink_ctx_t *ctx) {
+static int write_header(fm_wav_file_sink_ctx_t *ctx) {
     uint8_t header[44] = {0};
     memcpy(header, "RIFF", 4);
     put_u32(header + 4, 36 + ctx->data_bytes);
@@ -25,18 +25,18 @@ static int write_header(wav_file_sink_ctx_t *ctx) {
                                                                           : -1;
 }
 
-static pcm_sink_err_t wav_open(
+static fm_pcm_sink_err_t wav_open(
     void *data,
-    const pcm_sink_open_params_t *params
+    const fm_pcm_sink_open_params_t *params
 ) {
-    wav_file_sink_ctx_t *ctx = data;
+    fm_wav_file_sink_ctx_t *ctx = data;
     if(!ctx || !params || ctx->file || !params->target || !params->sample_rate
        || params->sample_rate > UINT32_MAX / 2) {
-        return PCM_SINK_ERR_BAD_VAL;
+        return FM_PCM_SINK_ERR_BAD_VAL;
     }
     ctx->file = fopen(params->target, "wb");
     if(!ctx->file) {
-        return PCM_SINK_ERR_IO;
+        return FM_PCM_SINK_ERR_IO;
     }
     ctx->sample_rate = params->sample_rate;
     ctx->data_bytes = 0;
@@ -44,22 +44,22 @@ static pcm_sink_err_t wav_open(
        || fseek(ctx->file, 0, SEEK_CUR)) {
         fclose(ctx->file);
         ctx->file = NULL;
-        return PCM_SINK_ERR_IO;
+        return FM_PCM_SINK_ERR_IO;
     }
-    return PCM_SINK_ERR_OK;
+    return FM_PCM_SINK_ERR_OK;
 }
 
 static ssize_t wav_write(void *data, const int16_t *samples, size_t count) {
-    wav_file_sink_ctx_t *ctx = data;
+    fm_wav_file_sink_ctx_t *ctx = data;
     if(!ctx || !ctx->file || !samples || !count) {
-        return -PCM_SINK_ERR_BAD_VAL;
+        return -FM_PCM_SINK_ERR_BAD_VAL;
     }
     if(ferror(ctx->file)) {
-        return -PCM_SINK_ERR_IO;
+        return -FM_PCM_SINK_ERR_IO;
     }
     size_t available = (UINT32_MAX - 36 - ctx->data_bytes) / 2;
     if(!available) {
-        return -PCM_SINK_ERR_LIMIT;
+        return -FM_PCM_SINK_ERR_LIMIT;
     }
     if(count > available) {
         count = available;
@@ -74,29 +74,30 @@ static ssize_t wav_write(void *data, const int16_t *samples, size_t count) {
     }
     size_t written = fwrite(ctx->buffer, 1, count * 2, ctx->file);
     ctx->data_bytes += (uint32_t) (written / 2 * 2);
-    return written >= 2 ? (ssize_t) (written / 2) : -PCM_SINK_ERR_IO;
+    return written >= 2 ? (ssize_t) (written / 2) : -FM_PCM_SINK_ERR_IO;
 }
 
-static pcm_sink_err_t wav_close(void *data) {
-    wav_file_sink_ctx_t *ctx = data;
+static fm_pcm_sink_err_t wav_close(void *data) {
+    fm_wav_file_sink_ctx_t *ctx = data;
     if(!ctx) {
-        return PCM_SINK_ERR_BAD_VAL;
+        return FM_PCM_SINK_ERR_BAD_VAL;
     }
     if(!ctx->file) {
-        return PCM_SINK_ERR_OK;
+        return FM_PCM_SINK_ERR_OK;
     }
-    pcm_sink_err_t rc = ferror(ctx->file) ? PCM_SINK_ERR_IO : PCM_SINK_ERR_OK;
+    fm_pcm_sink_err_t rc =
+        ferror(ctx->file) ? FM_PCM_SINK_ERR_IO : FM_PCM_SINK_ERR_OK;
     if(fseek(ctx->file, 0, SEEK_SET) || write_header(ctx)) {
-        rc = PCM_SINK_ERR_IO;
+        rc = FM_PCM_SINK_ERR_IO;
     }
     if(fclose(ctx->file)) {
-        rc = PCM_SINK_ERR_IO;
+        rc = FM_PCM_SINK_ERR_IO;
     }
     ctx->file = NULL;
     return rc;
 }
 
-const pcm_sink_ops_t wav_file_sink_ops = {
+const fm_pcm_sink_ops_t fm_wav_file_sink_ops = {
     .open = wav_open,
     .write = wav_write,
     .close = wav_close

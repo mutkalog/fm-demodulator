@@ -82,9 +82,9 @@ static int64_t monotonic_ms(void) {
     return (int64_t) now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-static sdr_rcvr_err_t source_open(
+static fm_sdr_rcvr_err_t source_open(
     void *data,
-    const sdr_rcvr_open_params_t *params
+    const fm_sdr_rcvr_open_params_t *params
 ) {
     fixture_t *fixture = data;
     (void) params;
@@ -95,8 +95,8 @@ static sdr_rcvr_err_t source_open(
         cancel(fixture);
         delay_ms(50);
     }
-    return fixture->mode == SOURCE_OPEN_ERROR ? SDR_RCVR_ERR_IO
-                                              : SDR_RCVR_ERR_OK;
+    return fixture->mode == SOURCE_OPEN_ERROR ? FM_SDR_RCVR_ERR_IO
+                                              : FM_SDR_RCVR_ERR_OK;
 }
 
 static ssize_t source_read(void *data, float complex *samples, size_t count) {
@@ -106,10 +106,10 @@ static ssize_t source_read(void *data, float complex *samples, size_t count) {
             cancel(fixture);
         }
         delay_ms(5);
-        return -SDR_RCVR_ERR_TIMEOUT;
+        return -FM_SDR_RCVR_ERR_TIMEOUT;
     }
     if(fixture->mode == SOURCE_READ_ERROR && fixture->pos >= BLOCK_SIZE) {
-        return -SDR_RCVR_ERR_IO;
+        return -FM_SDR_RCVR_ERR_IO;
     }
     if(fixture->mode == EMPTY || fixture->mode == CANCEL_DRAIN) {
         return 0;
@@ -122,20 +122,21 @@ static ssize_t source_read(void *data, float complex *samples, size_t count) {
     return (ssize_t) count;
 }
 
-static sdr_rcvr_err_t source_close(void *data) {
+static fm_sdr_rcvr_err_t source_close(void *data) {
     fixture_t *fixture = data;
     ++fixture->source_closes;
-    return SDR_RCVR_ERR_OK;
+    return FM_SDR_RCVR_ERR_OK;
 }
 
-static pcm_sink_err_t sink_open(
+static fm_pcm_sink_err_t sink_open(
     void *data,
-    const pcm_sink_open_params_t *params
+    const fm_pcm_sink_open_params_t *params
 ) {
     fixture_t *fixture = data;
     (void) params;
     ++fixture->sink_opens;
-    return fixture->mode == SINK_OPEN_ERROR ? PCM_SINK_ERR_IO : PCM_SINK_ERR_OK;
+    return fixture->mode == SINK_OPEN_ERROR ? FM_PCM_SINK_ERR_IO
+                                            : FM_PCM_SINK_ERR_OK;
 }
 
 static ssize_t sink_write(void *data, const int16_t *samples, size_t count) {
@@ -143,10 +144,10 @@ static ssize_t sink_write(void *data, const int16_t *samples, size_t count) {
     if(fixture->mode == CANCEL_WRITE) {
         cancel(fixture);
         delay_ms(5);
-        return -PCM_SINK_ERR_TIMEOUT;
+        return -FM_PCM_SINK_ERR_TIMEOUT;
     }
     if(fixture->mode == SINK_WRITE_ERROR) {
-        return -PCM_SINK_ERR_IO;
+        return -FM_PCM_SINK_ERR_IO;
     }
     if(count > 7) {
         count = 7;
@@ -161,29 +162,29 @@ static ssize_t sink_write(void *data, const int16_t *samples, size_t count) {
     return (ssize_t) count;
 }
 
-static pcm_sink_err_t sink_drain(void *data) {
+static fm_pcm_sink_err_t sink_drain(void *data) {
     fixture_t *fixture = data;
     if(fixture->mode == CANCEL_DRAIN) {
         cancel(fixture);
         delay_ms(5);
-        return PCM_SINK_ERR_TIMEOUT;
+        return FM_PCM_SINK_ERR_TIMEOUT;
     }
-    return fixture->mode == SINK_DRAIN_ERROR ? PCM_SINK_ERR_IO
-                                             : PCM_SINK_ERR_OK;
+    return fixture->mode == SINK_DRAIN_ERROR ? FM_PCM_SINK_ERR_IO
+                                             : FM_PCM_SINK_ERR_OK;
 }
 
-static pcm_sink_err_t sink_close(void *data) {
+static fm_pcm_sink_err_t sink_close(void *data) {
     fixture_t *fixture = data;
     ++fixture->sink_closes;
-    return PCM_SINK_ERR_OK;
+    return FM_PCM_SINK_ERR_OK;
 }
 
-static const sdr_rcvr_ops_t source_ops = {
+static const fm_sdr_rcvr_ops_t source_ops = {
     .open = source_open,
     .read = source_read,
     .close = source_close
 };
-static const pcm_sink_ops_t sink_ops = {
+static const fm_pcm_sink_ops_t sink_ops = {
     .open = sink_open,
     .write = sink_write,
     .drain = sink_drain,
@@ -269,11 +270,11 @@ static void test_pipeline(mode_tst mode, int fail_at) {
     } else {
         CHECK(status == FM_PIPELINE_WORKER);
         if(mode == SOURCE_OPEN_ERROR || mode == SOURCE_READ_ERROR) {
-            CHECK(source.last_error == SDR_RCVR_ERR_IO);
+            CHECK(source.last_error == FM_SDR_RCVR_ERR_IO);
         } else if(mode == DSP_INIT_ERROR || mode == DSP_BAD_INPUT) {
             CHECK(result.dsp_error == FM_DSP_INVALID);
         } else {
-            CHECK(sink.last_error == PCM_SINK_ERR_IO);
+            CHECK(sink.last_error == FM_PCM_SINK_ERR_IO);
         }
     }
     CHECK(!source.rcv_buf && !source.opened && !sink.buffer && !sink.opened);

@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "fm_receiver.h"
-#include "iq_file_dev.h"
+#include "fm_iq_file_dev.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,36 +8,34 @@
 #include <time.h>
 #include <unistd.h>
 
-#define CHECK(expr) do { \
-    if(!(expr)) { \
-        fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); \
-        abort(); \
-    } \
-} while(0)
+#define CHECK(expr)                                                    \
+    do {                                                               \
+        if(!(expr)) {                                                  \
+            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); \
+            abort();                                                   \
+        }                                                              \
+    } while(0)
 
-static const float complex input[] = {
-    1 + 2 * I, -3 + 4 * I, 5 - 6 * I, -7 - 8 * I, 9 + 10 * I
-};
+static const float complex
+    input[] = {1 + 2 * I, -3 + 4 * I, 5 - 6 * I, -7 - 8 * I, 9 + 10 * I};
 
-static sdr_rcvr_open_params_t file_params(const char *path) {
-    return (sdr_rcvr_open_params_t) {
-        .dev_type = SDR_RCVR_TYPE_FILE,
-        .file_open_params.iq_file = path,
-        .file_open_params.sample_size = sizeof(float complex)
-    };
+static fm_sdr_rcvr_open_params_t file_params(const char *path) {
+    return (fm_sdr_rcvr_open_params_t
+    ){.dev_type = FM_SDR_RCVR_TYPE_FILE,
+      .file_open_params.iq_file = path,
+      .file_open_params.sample_size = sizeof(float complex)};
 }
 
 static fm_thread_context_t worker(
     fm_rcvr_ctx_t *source,
-    spsc_queue_t *queue
+    fm_spsc_queue_t *queue
 ) {
-    return (fm_thread_context_t) {
-        .out_pipe = queue,
-        .priv_data = source,
-        .fm_thread_init = fm_rcvr_thread_init,
-        .fm_thread_process = fm_rcvr_thread_process,
-        .fm_thread_destroy = fm_rcvr_thread_destroy
-    };
+    return (fm_thread_context_t
+    ){.out_pipe = queue,
+      .priv_data = source,
+      .fm_thread_init = fm_rcvr_thread_init,
+      .fm_thread_process = fm_rcvr_thread_process,
+      .fm_thread_destroy = fm_rcvr_thread_destroy};
 }
 
 static void write_file(const char *path, size_t size) {
@@ -49,79 +47,88 @@ static void write_file(const char *path, size_t size) {
 
 static void test_file(const char *path) {
     write_file(path, sizeof(input));
-    sdr_rcvr_open_params_t params = file_params(path);
-    iq_file_ctx_t a = {0}, b = {0};
-    CHECK(iq_file_ops.open(&a, &params) == SDR_RCVR_ERR_OK);
-    CHECK(iq_file_ops.open(&b, &params) == SDR_RCVR_ERR_OK);
-    CHECK(iq_file_ops.open(&a, &params) == SDR_RCVR_ERR_BAD_VAL);
+    fm_sdr_rcvr_open_params_t params = file_params(path);
+    fm_iq_file_ctx_t a = {0}, b = {0};
+    CHECK(fm_iq_file_ops.open(&a, &params) == FM_SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.open(&b, &params) == FM_SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.open(&a, &params) == FM_SDR_RCVR_ERR_BAD_VAL);
     float complex output[8];
-    CHECK(iq_file_ops.read(&a, output, 2) == 2);
+    CHECK(fm_iq_file_ops.read(&a, output, 2) == 2);
     CHECK(memcmp(output, input, 2 * sizeof(*input)) == 0);
-    CHECK(iq_file_ops.read(&a, output, 8) == 3);
+    CHECK(fm_iq_file_ops.read(&a, output, 8) == 3);
     CHECK(memcmp(output, input + 2, 3 * sizeof(*input)) == 0);
-    CHECK(iq_file_ops.read(&b, output, 8) == 5);
+    CHECK(fm_iq_file_ops.read(&b, output, 8) == 5);
     CHECK(memcmp(output, input, sizeof(input)) == 0);
-    CHECK(iq_file_ops.read(&a, output, 8) == 0);
-    CHECK(iq_file_ops.read(&b, output, 8) == 0);
-    CHECK(iq_file_ops.close(&a) == SDR_RCVR_ERR_OK);
-    CHECK(iq_file_ops.close(&b) == SDR_RCVR_ERR_OK);
-    CHECK(iq_file_ops.close(&a) == SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.read(&a, output, 8) == 0);
+    CHECK(fm_iq_file_ops.read(&b, output, 8) == 0);
+    CHECK(fm_iq_file_ops.close(&a) == FM_SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.close(&b) == FM_SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.close(&a) == FM_SDR_RCVR_ERR_OK);
     CHECK(!a.file && !b.file);
-    CHECK(iq_file_ops.read(&a, output, 8) == -SDR_RCVR_ERR_BAD_VAL);
+    CHECK(fm_iq_file_ops.read(&a, output, 8) == -FM_SDR_RCVR_ERR_BAD_VAL);
 
     params.file_open_params.sample_size = 2;
-    CHECK(iq_file_ops.open(&a, &params) == SDR_RCVR_ERR_BAD_VAL);
+    CHECK(fm_iq_file_ops.open(&a, &params) == FM_SDR_RCVR_ERR_BAD_VAL);
     CHECK(!a.file);
     params = file_params(path);
     write_file(path, 0);
-    CHECK(iq_file_ops.open(&a, &params) == SDR_RCVR_ERR_OK);
-    CHECK(iq_file_ops.read(&a, output, 8) == 0);
-    CHECK(iq_file_ops.close(&a) == SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.open(&a, &params) == FM_SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.read(&a, output, 8) == 0);
+    CHECK(fm_iq_file_ops.close(&a) == FM_SDR_RCVR_ERR_OK);
 
     write_file(path, 2 * sizeof(*input) + 1);
-    CHECK(iq_file_ops.open(&a, &params) == SDR_RCVR_ERR_OK);
-    CHECK(iq_file_ops.read(&a, output, 8) == 2);
-    CHECK(iq_file_ops.read(&a, output, 8) == -SDR_RCVR_ERR_IO);
-    CHECK(iq_file_ops.close(&a) == SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.open(&a, &params) == FM_SDR_RCVR_ERR_OK);
+    CHECK(fm_iq_file_ops.read(&a, output, 8) == 2);
+    CHECK(fm_iq_file_ops.read(&a, output, 8) == -FM_SDR_RCVR_ERR_IO);
+    CHECK(fm_iq_file_ops.close(&a) == FM_SDR_RCVR_ERR_OK);
 }
 
 static void test_file_worker(const char *path) {
     write_file(path, sizeof(input));
-    spsc_queue_t queue;
-    CHECK(spsc_queue_init(&queue, 1, 2, sizeof(float complex)) == SPSC_QUEUE_ERR_OK);
-    iq_file_ctx_t file = {0};
+    fm_spsc_queue_t queue;
+    CHECK(
+        fm_spsc_queue_init(&queue, 1, 2, sizeof(float complex))
+        == FM_SPSC_QUEUE_ERR_OK
+    );
+    fm_iq_file_ctx_t file = {0};
     fm_rcvr_ctx_t source = {
         .open_params = file_params(path),
-        .ops = &iq_file_ops,
+        .ops = &fm_iq_file_ops,
         .dev_ctx = &file
     };
     fm_thread_context_t thread = worker(&source, &queue);
     CHECK(fm_thread_create(&thread) == 0);
     CHECK(fm_thread_create(&thread) == EBUSY);
     float complex output[2];
-    samples_chunk_t block = {.samples = output};
+    fm_samples_chunk_t block = {.samples = output};
     size_t count = 0;
-    spsc_queue_error_t rc;
-    while((rc = spsc_queue_consume(&queue, &block, 2)) == SPSC_QUEUE_ERR_OK) {
+    fm_spsc_queue_error_t rc;
+    while((rc = fm_spsc_queue_consume(&queue, &block, 2))
+          == FM_SPSC_QUEUE_ERR_OK) {
         CHECK(count + (size_t) block.size <= 5);
         CHECK(memcmp(input + count, output, block.size * sizeof(*output)) == 0);
         count += (size_t) block.size;
     }
-    CHECK(rc == SPSC_QUEUE_ERR_CLOSED && count == 5);
+    CHECK(rc == FM_SPSC_QUEUE_ERR_CLOSED && count == 5);
     CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_EOF);
     CHECK(!source.opened && !source.rcv_buf && !file.file);
-    CHECK(source.last_error == SDR_RCVR_ERR_OK);
+    CHECK(source.last_error == FM_SDR_RCVR_ERR_OK);
     CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_INVALID);
-    CHECK(spsc_queue_destroy(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_destroy(&queue) == FM_SPSC_QUEUE_ERR_OK);
 
     CHECK(unlink(path) == 0);
-    CHECK(spsc_queue_init(&queue, 1, 2, sizeof(float complex)) == SPSC_QUEUE_ERR_OK);
+    CHECK(
+        fm_spsc_queue_init(&queue, 1, 2, sizeof(float complex))
+        == FM_SPSC_QUEUE_ERR_OK
+    );
     CHECK(fm_thread_create(&thread) == 0);
-    CHECK(spsc_queue_consume(&queue, &block, 2) == SPSC_QUEUE_ERR_ABORTED);
+    CHECK(
+        fm_spsc_queue_consume(&queue, &block, 2) == FM_SPSC_QUEUE_ERR_ABORTED
+    );
     CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_INIT);
-    CHECK(source.last_error == SDR_RCVR_ERR_IO);
+    CHECK(source.last_error == FM_SDR_RCVR_ERR_IO);
     CHECK(!source.opened && !source.rcv_buf && !file.file);
-    CHECK(spsc_queue_destroy(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_destroy(&queue) == FM_SPSC_QUEUE_ERR_OK);
 }
 
 typedef struct {
@@ -132,12 +139,15 @@ typedef struct {
     unsigned closes;
     bool timeout_only;
     bool endless;
-    sdr_rcvr_err_t open_error;
-    sdr_rcvr_err_t read_error;
-    sdr_rcvr_err_t close_error;
+    fm_sdr_rcvr_err_t open_error;
+    fm_sdr_rcvr_err_t read_error;
+    fm_sdr_rcvr_err_t close_error;
 } fake_source_t;
 
-static sdr_rcvr_err_t fake_open(void *data, const sdr_rcvr_open_params_t *params) {
+static fm_sdr_rcvr_err_t fake_open(
+    void *data,
+    const fm_sdr_rcvr_open_params_t *params
+) {
     fake_source_t *fake = data;
     (void) params;
     ++fake->opens;
@@ -158,12 +168,13 @@ static ssize_t fake_read(void *data, float complex *buf, size_t size) {
             ++deadline.tv_sec;
             deadline.tv_nsec -= 1000000000;
         }
-        int rc = pthread_cond_timedwait(&fake->changed, &fake->mutex, &deadline);
+        int rc =
+            pthread_cond_timedwait(&fake->changed, &fake->mutex, &deadline);
         CHECK(rc == 0 || rc == ETIMEDOUT);
     }
     CHECK(pthread_mutex_unlock(&fake->mutex) == 0);
     if(fake->timeout_only || read == 1) {
-        return -SDR_RCVR_ERR_TIMEOUT;
+        return -FM_SDR_RCVR_ERR_TIMEOUT;
     }
     if(fake->read_error) {
         return -(ssize_t) fake->read_error;
@@ -175,13 +186,13 @@ static ssize_t fake_read(void *data, float complex *buf, size_t size) {
     return 0;
 }
 
-static sdr_rcvr_err_t fake_close(void *data) {
+static fm_sdr_rcvr_err_t fake_close(void *data) {
     fake_source_t *fake = data;
     ++fake->closes;
     return fake->close_error;
 }
 
-static const sdr_rcvr_ops_t fake_ops = {
+static const fm_sdr_rcvr_ops_t fake_ops = {
     .open = fake_open,
     .read = fake_read,
     .close = fake_close
@@ -191,20 +202,24 @@ static void test_fake(int mode) {
     fake_source_t fake = {
         .timeout_only = mode == 1,
         .endless = mode == 2,
-        .open_error = mode == 3 ? SDR_RCVR_ERR_INIT : SDR_RCVR_ERR_OK,
-        .read_error = mode == 4 ? SDR_RCVR_ERR_IO
-                      : mode == 6 ? SDR_RCVR_ERR_OVERFLOW : SDR_RCVR_ERR_OK,
-        .close_error = mode == 5 ? SDR_RCVR_ERR_IO : SDR_RCVR_ERR_OK
+        .open_error = mode == 3 ? FM_SDR_RCVR_ERR_INIT : FM_SDR_RCVR_ERR_OK,
+        .read_error = mode == 4   ? FM_SDR_RCVR_ERR_IO
+                      : mode == 6 ? FM_SDR_RCVR_ERR_OVERFLOW
+                                  : FM_SDR_RCVR_ERR_OK,
+        .close_error = mode == 5 ? FM_SDR_RCVR_ERR_IO : FM_SDR_RCVR_ERR_OK
     };
     CHECK(pthread_mutex_init(&fake.mutex, NULL) == 0);
     CHECK(pthread_cond_init(&fake.changed, NULL) == 0);
-    spsc_queue_t queue;
-    CHECK(spsc_queue_init(&queue, 1, 2, sizeof(float complex)) == SPSC_QUEUE_ERR_OK);
+    fm_spsc_queue_t queue;
+    CHECK(
+        fm_spsc_queue_init(&queue, 1, 2, sizeof(float complex))
+        == FM_SPSC_QUEUE_ERR_OK
+    );
     fm_rcvr_ctx_t source = {.ops = &fake_ops, .dev_ctx = &fake};
     fm_thread_context_t thread = worker(&source, &queue);
     CHECK(fm_thread_create(&thread) == 0);
     float complex output[2];
-    samples_chunk_t block = {.samples = output};
+    fm_samples_chunk_t block = {.samples = output};
 
     if(mode == 1 || mode == 2) {
         CHECK(pthread_mutex_lock(&fake.mutex) == 0);
@@ -215,26 +230,37 @@ static void test_fake(int mode) {
         fm_thread_stop(&thread);
         fm_thread_stop(&thread);
         CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_STOPPED);
-        CHECK(spsc_queue_consume(&queue, &block, 2) == SPSC_QUEUE_ERR_ABORTED);
+        CHECK(
+            fm_spsc_queue_consume(&queue, &block, 2)
+            == FM_SPSC_QUEUE_ERR_ABORTED
+        );
     } else if(mode == 0) {
-        CHECK(spsc_queue_consume(&queue, &block, 2) == SPSC_QUEUE_ERR_OK);
+        CHECK(fm_spsc_queue_consume(&queue, &block, 2) == FM_SPSC_QUEUE_ERR_OK);
         CHECK(block.size == 1 && output[0] == input[0]);
-        CHECK(spsc_queue_consume(&queue, &block, 2) == SPSC_QUEUE_ERR_CLOSED);
+        CHECK(
+            fm_spsc_queue_consume(&queue, &block, 2) == FM_SPSC_QUEUE_ERR_CLOSED
+        );
         CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_EOF);
         CHECK(fake.reads == 3);
     } else {
         fm_thread_error_t result = fm_thread_join(&thread);
         CHECK(result == (mode == 3 ? FM_THREAD_ERR_INIT : FM_THREAD_ERR_IO));
-        CHECK(source.last_error == (mode == 3 ? SDR_RCVR_ERR_INIT
-                                    : mode == 6 ? SDR_RCVR_ERR_OVERFLOW
-                                                : SDR_RCVR_ERR_IO));
-        CHECK(spsc_queue_consume(&queue, &block, 2) == SPSC_QUEUE_ERR_ABORTED);
+        CHECK(
+            source.last_error
+            == (mode == 3   ? FM_SDR_RCVR_ERR_INIT
+                : mode == 6 ? FM_SDR_RCVR_ERR_OVERFLOW
+                            : FM_SDR_RCVR_ERR_IO)
+        );
+        CHECK(
+            fm_spsc_queue_consume(&queue, &block, 2)
+            == FM_SPSC_QUEUE_ERR_ABORTED
+        );
     }
     CHECK(fake.opens == 1);
     CHECK(fake.closes == (mode == 3 ? 0u : 1u));
     CHECK(!source.opened && !source.rcv_buf);
     CHECK(atomic_load(&thread.state) == FM_THREAD_ST_IDLE);
-    CHECK(spsc_queue_destroy(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_destroy(&queue) == FM_SPSC_QUEUE_ERR_OK);
     CHECK(pthread_cond_destroy(&fake.changed) == 0);
     CHECK(pthread_mutex_destroy(&fake.mutex) == 0);
 }

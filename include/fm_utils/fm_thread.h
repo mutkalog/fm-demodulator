@@ -3,7 +3,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
-#include "spsc_q.h"
+#include "fm_spsc_q.h"
 
 typedef enum {
     FM_THREAD_ERR_OK = 0,
@@ -28,8 +28,8 @@ typedef enum {
 } fm_thread_state_t;
 
 struct fm_thread_context {
-    spsc_queue_t *in_pipe;
-    spsc_queue_t *out_pipe;
+    fm_spsc_queue_t *in_pipe;
+    fm_spsc_queue_t *out_pipe;
 
     _Atomic fm_thread_state_t state;
     pthread_t tid;

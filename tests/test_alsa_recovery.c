@@ -1,4 +1,4 @@
-#include "alsa_sink.h"
+#include "fm_alsa_sink.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -52,60 +52,60 @@ int __wrap_snd_pcm_drain(snd_pcm_t *pcm) {
 }
 
 int main(void) {
-    alsa_sink_ctx_t ctx = {0};
-    pcm_sink_open_params_t params = {.target = "null", .sample_rate = 48000};
-    CHECK(alsa_sink_ops.open(&ctx, &params) == PCM_SINK_ERR_OK);
+    fm_alsa_sink_ctx_t ctx = {0};
+    fm_pcm_sink_open_params_t params = {.target = "null", .sample_rate = 48000};
+    CHECK(fm_alsa_sink_ops.open(&ctx, &params) == FM_PCM_SINK_ERR_OK);
     int16_t samples[4] = {1, -2, 3, -4};
 
     write_result = 2;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == 2);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == 2);
     write_result = -EAGAIN;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(waits == 1);
     write_result = 0;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(waits == 2);
 
     write_result = -EPIPE;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(prepares == 1 && ctx.underruns == 1);
     prepare_result = -EIO;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_IO);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_IO);
     CHECK(ctx.last_alsa_error == -EIO);
     prepare_result = 0;
 
     write_result = -ESTRPIPE;
     resume_result = -EAGAIN;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(resumes == 1 && prepares == 2);
     resume_result = 0;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(resumes == 2 && prepares == 2);
     resume_result = -ENOSYS;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(prepares == 3);
 
     write_result = -EINTR;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     write_result = -EAGAIN;
     wait_result = -EPIPE;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_TIMEOUT);
     CHECK(prepares == 4 && ctx.underruns == 3);
     write_result = -ENODEV;
-    CHECK(alsa_sink_ops.write(&ctx, samples, 4) == -PCM_SINK_ERR_IO);
+    CHECK(fm_alsa_sink_ops.write(&ctx, samples, 4) == -FM_PCM_SINK_ERR_IO);
     CHECK(ctx.last_alsa_error == -ENODEV);
 
     drain_result = -EAGAIN;
-    CHECK(alsa_sink_ops.drain(&ctx) == PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.drain(&ctx) == FM_PCM_SINK_ERR_TIMEOUT);
     drain_result = -EINTR;
-    CHECK(alsa_sink_ops.drain(&ctx) == PCM_SINK_ERR_TIMEOUT);
+    CHECK(fm_alsa_sink_ops.drain(&ctx) == FM_PCM_SINK_ERR_TIMEOUT);
     drain_result = -EIO;
-    CHECK(alsa_sink_ops.drain(&ctx) == PCM_SINK_ERR_IO);
+    CHECK(fm_alsa_sink_ops.drain(&ctx) == FM_PCM_SINK_ERR_IO);
     drain_result = 0;
-    CHECK(alsa_sink_ops.drain(&ctx) == PCM_SINK_ERR_OK);
-    CHECK(alsa_sink_ops.close(&ctx) == PCM_SINK_ERR_OK);
+    CHECK(fm_alsa_sink_ops.drain(&ctx) == FM_PCM_SINK_ERR_OK);
+    CHECK(fm_alsa_sink_ops.close(&ctx) == FM_PCM_SINK_ERR_OK);
     CHECK(!ctx.pcm);
-    CHECK(alsa_sink_ops.close(&ctx) == PCM_SINK_ERR_OK);
+    CHECK(fm_alsa_sink_ops.close(&ctx) == FM_PCM_SINK_ERR_OK);
     puts("ALSA recovery tests passed");
     return 0;
 }

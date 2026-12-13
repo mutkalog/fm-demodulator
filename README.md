@@ -5,7 +5,7 @@
 
 ## Сборка
 
-Нужны CMake, C-компилятор, pthreads, liquid-dsp, SoapySDR и ALSA.
+Нужны CMake, C-компилятор, gengetopt, pthreads, liquid-dsp, SoapySDR и ALSA.
 Для HackRF нужен модуль SoapyHackRF. Python 3 используется в CLI-тестах.
 
 ```sh
@@ -45,14 +45,28 @@ EOF дочитывает обе очереди и доигрывает звук.
 
 ## Модули
 
-- `fm_receiver.*` — источник IQ через `sdr_rcvr_ops_t`.
+Исходники библиотек находятся в `src/<имя библиотеки>/`,
+публичные заголовки — в `include/<имя библиотеки>/`.
+CLI описан в `src/cli/fm_cli.ggo`; разбор и проверки находятся в
+`src/cli/fm_cli.c`, интерфейс — в `include/cli/fm_cli.h`.
+CMake генерирует `fm_cmdline.c/.h` в `generated/` внутри каталога сборки.
+Приложение `demodulator` содержит `fm_main.c`, CLI и линкуется с библиотеками:
+
+- `fm_utils` — блокирующая очередь и жизненный цикл потоков.
+- `fm_devices` — IQ-файл, HackRF, WAV и ALSA.
+- `fm_core` — рабочие потоки, DSP и pipeline.
+
+Тесты описаны в `tests/CMakeLists.txt` и используют эти же библиотеки.
+Для сборки без тестов укажите `-DBUILD_TESTING=OFF`.
+
+- `fm_receiver.*` — источник IQ через `fm_sdr_rcvr_ops_t`.
 - `fm_dsp.*` — ресэмплинг до 250 кГц, FM-дискриминатор, deemphasis и PCM.
 - `fm_dsp_thread.*` — передача блоков между DSP и очередями.
-- `fm_sink.*` — вывод PCM через `pcm_sink_ops_t`.
+- `fm_sink.*` — вывод PCM через `fm_pcm_sink_ops_t`.
 - `fm_pipeline.*` — запуск, завершение, обработка ошибок и `join`.
 
 Состояние DSP сохраняется между блоками. Нормализация использует накопленный
 пиковый уровень; настройка качества приёма остаётся отдельным этапом.
 DSP принимает конечные нормализованные IQ: `|I|, |Q| <= 2`.
 Проверки значений выполняются в диагностической сборке (без `NDEBUG`).
-В Release `-ffast-math` включён только для `fm_dsp.c`.
+В Release включён `-ffast-math`.

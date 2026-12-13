@@ -1,18 +1,18 @@
 #pragma once
 
 #include "fm_thread.h"
-#include "pcm_sink.h"
+#include "fm_pcm_sink.h"
 
 typedef struct {
-    pcm_sink_open_params_t open_params;
-    const pcm_sink_ops_t *ops;
+    fm_pcm_sink_open_params_t open_params;
+    const fm_pcm_sink_ops_t *ops;
     void *dev_ctx;
     int16_t *buffer;
     size_t count;
     size_t offset;
     bool opened;
     bool eof;
-    pcm_sink_err_t last_error; /**< Read after join. */
+    fm_pcm_sink_err_t last_error; /**< Read after join. */
 } fm_sink_ctx_t;
 
 /**

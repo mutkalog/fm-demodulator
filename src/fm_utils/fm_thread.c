@@ -3,10 +3,10 @@
 
 static void abort_pipes(fm_thread_context_t *ctx) {
     if(ctx->in_pipe) {
-        spsc_queue_abort(ctx->in_pipe);
+        fm_spsc_queue_abort(ctx->in_pipe);
     }
     if(ctx->out_pipe) {
-        spsc_queue_abort(ctx->out_pipe);
+        fm_spsc_queue_abort(ctx->out_pipe);
     }
 }
 
@@ -42,7 +42,7 @@ static void *thread_handler(void *data) {
     }
     if(rc == FM_THREAD_ERR_OK || rc == FM_THREAD_ERR_EOF) {
         if(ctx->out_pipe) {
-            spsc_queue_close(ctx->out_pipe);
+            fm_spsc_queue_close(ctx->out_pipe);
         }
     } else {
         abort_pipes(ctx);

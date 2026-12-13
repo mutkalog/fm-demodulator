@@ -12,8 +12,8 @@ typedef enum {
 typedef struct {
     const fm_pipeline_config_t *config;
     fm_pipeline_result_t *result;
-    spsc_queue_t iq;
-    spsc_queue_t pcm;
+    fm_spsc_queue_t iq;
+    fm_spsc_queue_t pcm;
     fm_dsp_thread_ctx_t dsp;
     fm_thread_context_t threads[FM_PIPELINE_THREAD_COUNT];
     fm_thread_error_t *results[FM_PIPELINE_THREAD_COUNT];
@@ -37,48 +37,45 @@ static fm_pipeline_error_t pipeline_init(
     pipeline->results[PIPELINE_SOURCE] = &result->source;
     pipeline->results[PIPELINE_DSP] = &result->dsp;
     pipeline->results[PIPELINE_SINK] = &result->sink;
-    spsc_queue_error_t rc = spsc_queue_init(
+    fm_spsc_queue_error_t rc = fm_spsc_queue_init(
         &pipeline->iq,
         config->queue_size,
         config->block_size,
         sizeof(float complex)
     );
-    if(rc == SPSC_QUEUE_ERR_OK) {
-        rc = spsc_queue_init(
+    if(rc == FM_SPSC_QUEUE_ERR_OK) {
+        rc = fm_spsc_queue_init(
             &pipeline->pcm,
             config->queue_size,
             config->block_size,
             sizeof(int16_t)
         );
     }
-    if(rc != SPSC_QUEUE_ERR_OK) {
-        return rc == SPSC_QUEUE_ERR_NOMEM    ? FM_PIPELINE_NOMEM
-               : rc == SPSC_QUEUE_ERR_SYSTEM ? FM_PIPELINE_SYSTEM
-                                             : FM_PIPELINE_INVALID;
+    if(rc != FM_SPSC_QUEUE_ERR_OK) {
+        return rc == FM_SPSC_QUEUE_ERR_NOMEM    ? FM_PIPELINE_NOMEM
+               : rc == FM_SPSC_QUEUE_ERR_SYSTEM ? FM_PIPELINE_SYSTEM
+                                                : FM_PIPELINE_INVALID;
     }
     pipeline->dsp.params = config->dsp;
-    pipeline->threads[PIPELINE_SOURCE] = (fm_thread_context_t) {
-        .out_pipe = &pipeline->iq,
-        .priv_data = config->source,
-        .fm_thread_init = fm_rcvr_thread_init,
-        .fm_thread_process = fm_rcvr_thread_process,
-        .fm_thread_destroy = fm_rcvr_thread_destroy
-    };
-    pipeline->threads[PIPELINE_DSP] = (fm_thread_context_t) {
-        .in_pipe = &pipeline->iq,
-        .out_pipe = &pipeline->pcm,
-        .priv_data = &pipeline->dsp,
-        .fm_thread_init = fm_dsp_thread_init,
-        .fm_thread_process = fm_dsp_thread_process,
-        .fm_thread_destroy = fm_dsp_thread_destroy
-    };
-    pipeline->threads[PIPELINE_SINK] = (fm_thread_context_t) {
-        .in_pipe = &pipeline->pcm,
-        .priv_data = config->sink,
-        .fm_thread_init = fm_sink_thread_init,
-        .fm_thread_process = fm_sink_thread_process,
-        .fm_thread_destroy = fm_sink_thread_destroy
-    };
+    pipeline->threads[PIPELINE_SOURCE] = (fm_thread_context_t
+    ){.out_pipe = &pipeline->iq,
+      .priv_data = config->source,
+      .fm_thread_init = fm_rcvr_thread_init,
+      .fm_thread_process = fm_rcvr_thread_process,
+      .fm_thread_destroy = fm_rcvr_thread_destroy};
+    pipeline->threads[PIPELINE_DSP] = (fm_thread_context_t
+    ){.in_pipe = &pipeline->iq,
+      .out_pipe = &pipeline->pcm,
+      .priv_data = &pipeline->dsp,
+      .fm_thread_init = fm_dsp_thread_init,
+      .fm_thread_process = fm_dsp_thread_process,
+      .fm_thread_destroy = fm_dsp_thread_destroy};
+    pipeline->threads[PIPELINE_SINK] = (fm_thread_context_t
+    ){.in_pipe = &pipeline->pcm,
+      .priv_data = config->sink,
+      .fm_thread_init = fm_sink_thread_init,
+      .fm_thread_process = fm_sink_thread_process,
+      .fm_thread_destroy = fm_sink_thread_destroy};
     return FM_PIPELINE_OK;
 }
 
@@ -178,8 +175,8 @@ static void pipeline_wait(pipeline_t *pipeline) {
 
 static void pipeline_destroy(pipeline_t *pipeline) {
     pipeline->result->dsp_error = pipeline->dsp.last_error;
-    spsc_queue_destroy(&pipeline->pcm);
-    spsc_queue_destroy(&pipeline->iq);
+    fm_spsc_queue_destroy(&pipeline->pcm);
+    fm_spsc_queue_destroy(&pipeline->iq);
 }
 
 fm_pipeline_error_t fm_pipeline_run(
@@ -189,11 +186,10 @@ fm_pipeline_error_t fm_pipeline_run(
     if(!result) {
         return FM_PIPELINE_INVALID;
     }
-    *result = (fm_pipeline_result_t) {
-        .source = FM_THREAD_ERR_INVALID,
-        .dsp = FM_THREAD_ERR_INVALID,
-        .sink = FM_THREAD_ERR_INVALID
-    };
+    *result = (fm_pipeline_result_t
+    ){.source = FM_THREAD_ERR_INVALID,
+      .dsp = FM_THREAD_ERR_INVALID,
+      .sink = FM_THREAD_ERR_INVALID};
     if(!config || !config->source || !config->sink || !config->block_size
        || !config->queue_size
        || config->sink->open_params.sample_rate != config->dsp.audio_rate) {

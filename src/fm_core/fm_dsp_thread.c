@@ -22,16 +22,19 @@ fm_thread_error_t fm_dsp_thread_init(fm_thread_context_t *ctx) {
 
 fm_thread_error_t fm_dsp_thread_process(fm_thread_context_t *ctx) {
     fm_dsp_thread_ctx_t *dsp = ctx->priv_data;
-    samples_chunk_t block = {.samples = dsp->iq};
-    spsc_queue_error_t rc =
-        spsc_queue_consume(ctx->in_pipe, &block, ctx->in_pipe->chunk_size_max);
-    if(rc == SPSC_QUEUE_ERR_CLOSED) {
+    fm_samples_chunk_t block = {.samples = dsp->iq};
+    fm_spsc_queue_error_t rc = fm_spsc_queue_consume(
+        ctx->in_pipe,
+        &block,
+        ctx->in_pipe->chunk_size_max
+    );
+    if(rc == FM_SPSC_QUEUE_ERR_CLOSED) {
         return FM_THREAD_ERR_EOF;
     }
-    if(rc == SPSC_QUEUE_ERR_ABORTED) {
+    if(rc == FM_SPSC_QUEUE_ERR_ABORTED) {
         return FM_THREAD_ERR_STOPPED;
     }
-    if(rc != SPSC_QUEUE_ERR_OK) {
+    if(rc != FM_SPSC_QUEUE_ERR_OK) {
         return FM_THREAD_ERR_SYSTEM;
     }
     if(atomic_load(&ctx->state) != FM_THREAD_ST_RUNNING) {
@@ -54,11 +57,11 @@ fm_thread_error_t fm_dsp_thread_process(fm_thread_context_t *ctx) {
     }
     block.samples = dsp->pcm;
     block.size = (ssize_t) written;
-    rc = spsc_queue_produce(ctx->out_pipe, &block);
-    if(rc == SPSC_QUEUE_ERR_CLOSED || rc == SPSC_QUEUE_ERR_ABORTED) {
+    rc = fm_spsc_queue_produce(ctx->out_pipe, &block);
+    if(rc == FM_SPSC_QUEUE_ERR_CLOSED || rc == FM_SPSC_QUEUE_ERR_ABORTED) {
         return FM_THREAD_ERR_STOPPED;
     }
-    return rc == SPSC_QUEUE_ERR_OK ? FM_THREAD_ERR_OK : FM_THREAD_ERR_SYSTEM;
+    return rc == FM_SPSC_QUEUE_ERR_OK ? FM_THREAD_ERR_OK : FM_THREAD_ERR_SYSTEM;
 }
 
 fm_thread_error_t fm_dsp_thread_destroy(fm_thread_context_t *ctx) {

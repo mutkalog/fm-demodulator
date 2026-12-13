@@ -6,6 +6,7 @@ find_package(Threads REQUIRED)
 find_library(SOAPYSDR_LIB SoapySDR REQUIRED)
 find_library(ALSA_LIB asound REQUIRED)
 find_library(LIQUIDSDR_LIB liquid REQUIRED)
+find_program(GENGETOPT_EXECUTABLE NAMES gengetopt REQUIRED)
 
 set(CMAKE_C_FLAGS_RELEASE "-O3 -march=native -ffast-math")
 
@@ -23,128 +24,73 @@ endif()
 
 message(${LIQUIDSDR_LIB} here)
 
-add_executable(demodulator 
-    src/main.c
-    src/iq_file_dev.c
-    src/hackrf_one_dev.c
-    src/spsc_q.c
-    src/fm_thread.c
-    src/fm_receiver.c
-    src/fm_sink.c
-    src/wav_file_sink.c
-    src/alsa_sink.c
-    src/fm_dsp.c
-    src/fm_dsp_thread.c
-    src/fm_pipeline.c
+add_library(fm_utils STATIC
+    src/fm_utils/fm_spsc_q.c
+    src/fm_utils/fm_thread.c
 )
-target_include_directories(${PROJECT_NAME} PRIVATE include)
-target_compile_features(demodulator PRIVATE c_std_11)
-target_compile_options(demodulator PRIVATE -Wall -Wextra -Werror)
+target_include_directories(fm_utils PUBLIC include/fm_utils)
+target_link_libraries(fm_utils PUBLIC Threads::Threads)
 
-target_link_libraries(demodulator PRIVATE 
-    ${SOAPYSDR_LIB} 
-    ${LIQUIDSDR_LIB} 
-    m
-    ${ALSA_LIB} 
-    Threads::Threads
+add_library(fm_devices STATIC
+    src/fm_devices/fm_iq_file_dev.c
+    src/fm_devices/fm_hackrf_one_dev.c
+    src/fm_devices/fm_wav_file_sink.c
+    src/fm_devices/fm_alsa_sink.c
 )
+target_include_directories(fm_devices PUBLIC include/fm_devices)
+target_link_libraries(fm_devices PRIVATE ${SOAPYSDR_LIB} ${ALSA_LIB})
+
+add_library(fm_core STATIC
+    src/fm_core/fm_receiver.c
+    src/fm_core/fm_sink.c
+    src/fm_core/fm_dsp.c
+    src/fm_core/fm_dsp_thread.c
+    src/fm_core/fm_pipeline.c
+)
+target_include_directories(fm_core PUBLIC include/fm_core include/fm_devices)
+target_link_libraries(fm_core PUBLIC fm_utils PRIVATE ${LIQUIDSDR_LIB} m)
+
+set(FM_CLI_SPEC "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/fm_cli.ggo")
+set(FM_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_custom_command(
+    OUTPUT
+        "${FM_GENERATED_DIR}/fm_cmdline.c"
+        "${FM_GENERATED_DIR}/fm_cmdline.h"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${FM_GENERATED_DIR}"
+    COMMAND "${GENGETOPT_EXECUTABLE}"
+        "--input=${FM_CLI_SPEC}"
+        "--output-dir=${FM_GENERATED_DIR}"
+        --file-name=fm_cmdline
+        --func-name=fm_cmdline_parser
+        --arg-struct-name=fm_cmdline_args
+        --unnamed-opts
+        --no-handle-help
+        --no-handle-error
+        --no-version
+    DEPENDS "${FM_CLI_SPEC}"
+    VERBATIM
+)
+
+add_executable(demodulator
+    src/fm_main.c
+    src/cli/fm_cli.c
+    "${FM_GENERATED_DIR}/fm_cmdline.c"
+    "${FM_GENERATED_DIR}/fm_cmdline.h"
+)
+target_include_directories(demodulator PRIVATE include/cli "${FM_GENERATED_DIR}")
+set_source_files_properties(src/cli/fm_cli.c PROPERTIES
+    COMPILE_OPTIONS "-fno-finite-math-only"
+)
+target_link_libraries(demodulator PRIVATE fm_core fm_devices)
+
+foreach(target fm_utils fm_devices fm_core demodulator)
+    target_compile_features(${target} PUBLIC c_std_11)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
+endforeach()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(test_spsc_queue tests/test_spsc_queue.c src/spsc_q.c)
-    target_include_directories(test_spsc_queue PRIVATE include)
-    target_link_libraries(test_spsc_queue PRIVATE Threads::Threads)
-    target_compile_features(test_spsc_queue PRIVATE c_std_11)
-    target_compile_options(test_spsc_queue PRIVATE -Wall -Wextra -Werror)
-    add_test(NAME spsc_queue COMMAND test_spsc_queue)
-    set_tests_properties(spsc_queue PROPERTIES TIMEOUT 30)
-
-    add_executable(test_source
-        tests/test_source.c
-        src/fm_receiver.c
-        src/fm_thread.c
-        src/iq_file_dev.c
-        src/spsc_q.c
-    )
-    target_include_directories(test_source PRIVATE include)
-    target_link_libraries(test_source PRIVATE Threads::Threads)
-    target_compile_features(test_source PRIVATE c_std_11)
-    target_compile_options(test_source PRIVATE -Wall -Wextra -Werror)
-    add_test(NAME source COMMAND test_source)
-    set_tests_properties(source PROPERTIES TIMEOUT 30)
-
-    add_executable(test_hackrf_read tests/test_hackrf_read.c src/hackrf_one_dev.c)
-    target_include_directories(test_hackrf_read PRIVATE include)
-    target_link_libraries(test_hackrf_read PRIVATE ${SOAPYSDR_LIB})
-    target_compile_features(test_hackrf_read PRIVATE c_std_11)
-    target_compile_options(test_hackrf_read PRIVATE -Wall -Wextra -Werror)
-    add_test(NAME hackrf_read COMMAND test_hackrf_read)
-    set_tests_properties(hackrf_read PROPERTIES TIMEOUT 30)
-
-    add_executable(test_sink
-        tests/test_sink.c
-        src/fm_sink.c
-        src/wav_file_sink.c
-        src/alsa_sink.c
-        src/fm_thread.c
-        src/spsc_q.c
-    )
-    target_include_directories(test_sink PRIVATE include)
-    target_link_libraries(test_sink PRIVATE Threads::Threads ${ALSA_LIB})
-    target_compile_features(test_sink PRIVATE c_std_11)
-    target_compile_options(test_sink PRIVATE -Wall -Wextra -Werror)
-    add_test(NAME sink COMMAND test_sink)
-    set_tests_properties(sink PROPERTIES TIMEOUT 30)
-
-    add_executable(test_alsa_recovery tests/test_alsa_recovery.c src/alsa_sink.c)
-    target_include_directories(test_alsa_recovery PRIVATE include)
-    target_link_libraries(test_alsa_recovery PRIVATE ${ALSA_LIB})
-    target_compile_features(test_alsa_recovery PRIVATE c_std_11)
-    target_compile_options(test_alsa_recovery PRIVATE -Wall -Wextra -Werror)
-    target_link_options(test_alsa_recovery PRIVATE
-        -Wl,--wrap=snd_pcm_writei
-        -Wl,--wrap=snd_pcm_wait
-        -Wl,--wrap=snd_pcm_prepare
-        -Wl,--wrap=snd_pcm_resume
-        -Wl,--wrap=snd_pcm_drain
-    )
-    add_test(NAME alsa_recovery COMMAND test_alsa_recovery)
-    set_tests_properties(alsa_recovery PROPERTIES TIMEOUT 30)
-
-    add_executable(test_dsp tests/test_dsp.c src/fm_dsp.c)
-    target_include_directories(test_dsp PRIVATE include)
-    target_link_libraries(test_dsp PRIVATE ${LIQUIDSDR_LIB} m)
-    target_compile_features(test_dsp PRIVATE c_std_11)
-    target_compile_options(test_dsp PRIVATE -Wall -Wextra -Werror)
-    add_test(NAME dsp COMMAND test_dsp)
-    set_tests_properties(dsp PROPERTIES TIMEOUT 30)
-
-    add_executable(test_pipeline
-        tests/test_pipeline.c
-        src/fm_pipeline.c
-        src/fm_dsp.c
-        src/fm_dsp_thread.c
-        src/fm_receiver.c
-        src/fm_sink.c
-        src/fm_thread.c
-        src/spsc_q.c
-    )
-    target_include_directories(test_pipeline PRIVATE include)
-    target_link_libraries(test_pipeline PRIVATE Threads::Threads ${LIQUIDSDR_LIB} m)
-    target_compile_features(test_pipeline PRIVATE c_std_11)
-    target_compile_options(test_pipeline PRIVATE -Wall -Wextra -Werror)
-    target_link_options(test_pipeline PRIVATE -Wl,--wrap=pthread_create)
-    add_test(NAME pipeline COMMAND test_pipeline)
-    set_tests_properties(pipeline PROPERTIES TIMEOUT 30)
-
-    find_package(Python3 COMPONENTS Interpreter)
-    if(Python3_Interpreter_FOUND)
-        add_test(NAME cli
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.py
-                    $<TARGET_FILE:demodulator>
-        )
-        set_tests_properties(cli PROPERTIES TIMEOUT 60)
-    endif()
+    add_subdirectory(tests)
 endif()
 
 include(GNUInstallDirs)

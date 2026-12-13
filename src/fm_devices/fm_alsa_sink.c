@@ -1,14 +1,14 @@
-#include "alsa_sink.h"
+#include "fm_alsa_sink.h"
 #include <limits.h>
 #include <poll.h>
 
-static pcm_sink_err_t alsa_open(
+static fm_pcm_sink_err_t alsa_open(
     void *data,
-    const pcm_sink_open_params_t *params
+    const fm_pcm_sink_open_params_t *params
 ) {
-    alsa_sink_ctx_t *ctx = data;
+    fm_alsa_sink_ctx_t *ctx = data;
     if(!ctx || !params || ctx->pcm || !params->target || !params->sample_rate) {
-        return PCM_SINK_ERR_BAD_VAL;
+        return FM_PCM_SINK_ERR_BAD_VAL;
     }
     ctx->underruns = 0;
     int rc = snd_pcm_open(
@@ -20,7 +20,7 @@ static pcm_sink_err_t alsa_open(
     if(rc < 0) {
         ctx->pcm = NULL;
         ctx->last_alsa_error = rc;
-        return PCM_SINK_ERR_INIT;
+        return FM_PCM_SINK_ERR_INIT;
     }
     rc = snd_pcm_set_params(
         ctx->pcm,
@@ -35,15 +35,15 @@ static pcm_sink_err_t alsa_open(
         snd_pcm_close(ctx->pcm);
         ctx->pcm = NULL;
         ctx->last_alsa_error = rc;
-        return PCM_SINK_ERR_INIT;
+        return FM_PCM_SINK_ERR_INIT;
     }
     ctx->last_alsa_error = 0;
-    return PCM_SINK_ERR_OK;
+    return FM_PCM_SINK_ERR_OK;
 }
 
-static pcm_sink_err_t recover(alsa_sink_ctx_t *ctx, int error) {
+static fm_pcm_sink_err_t recover(fm_alsa_sink_ctx_t *ctx, int error) {
     if(error == -EINTR) {
-        return PCM_SINK_ERR_TIMEOUT;
+        return FM_PCM_SINK_ERR_TIMEOUT;
     }
     if(error == -EPIPE) {
         ++ctx->underruns;
@@ -52,23 +52,23 @@ static pcm_sink_err_t recover(alsa_sink_ctx_t *ctx, int error) {
         error = snd_pcm_resume(ctx->pcm);
         if(error == -EAGAIN) {
             poll(NULL, 0, 10);
-            return PCM_SINK_ERR_TIMEOUT;
+            return FM_PCM_SINK_ERR_TIMEOUT;
         }
         if(error < 0) {
             error = snd_pcm_prepare(ctx->pcm);
         }
     }
     if(error >= 0) {
-        return PCM_SINK_ERR_TIMEOUT;
+        return FM_PCM_SINK_ERR_TIMEOUT;
     }
     ctx->last_alsa_error = error;
-    return PCM_SINK_ERR_IO;
+    return FM_PCM_SINK_ERR_IO;
 }
 
 static ssize_t alsa_write(void *data, const int16_t *samples, size_t count) {
-    alsa_sink_ctx_t *ctx = data;
+    fm_alsa_sink_ctx_t *ctx = data;
     if(!ctx || !ctx->pcm || !samples || !count || count > LONG_MAX) {
-        return -PCM_SINK_ERR_BAD_VAL;
+        return -FM_PCM_SINK_ERR_BAD_VAL;
     }
     snd_pcm_sframes_t written = snd_pcm_writei(ctx->pcm, samples, count);
     if(written > 0) {
@@ -77,40 +77,40 @@ static ssize_t alsa_write(void *data, const int16_t *samples, size_t count) {
     if(written == -EAGAIN || written == 0) {
         int rc = snd_pcm_wait(ctx->pcm, 50);
         if(rc >= 0) {
-            return -PCM_SINK_ERR_TIMEOUT;
+            return -FM_PCM_SINK_ERR_TIMEOUT;
         }
         return -(ssize_t) recover(ctx, rc);
     }
     return -(ssize_t) recover(ctx, (int) written);
 }
 
-static pcm_sink_err_t alsa_drain(void *data) {
-    alsa_sink_ctx_t *ctx = data;
+static fm_pcm_sink_err_t alsa_drain(void *data) {
+    fm_alsa_sink_ctx_t *ctx = data;
     if(!ctx || !ctx->pcm) {
-        return PCM_SINK_ERR_BAD_VAL;
+        return FM_PCM_SINK_ERR_BAD_VAL;
     }
     int rc = snd_pcm_drain(ctx->pcm);
     if(rc == -EAGAIN) {
         poll(NULL, 0, 10);
-        return PCM_SINK_ERR_TIMEOUT;
+        return FM_PCM_SINK_ERR_TIMEOUT;
     }
     if(rc == -EINTR) {
-        return PCM_SINK_ERR_TIMEOUT;
+        return FM_PCM_SINK_ERR_TIMEOUT;
     }
     if(rc < 0) {
         ctx->last_alsa_error = rc;
-        return PCM_SINK_ERR_IO;
+        return FM_PCM_SINK_ERR_IO;
     }
-    return PCM_SINK_ERR_OK;
+    return FM_PCM_SINK_ERR_OK;
 }
 
-static pcm_sink_err_t alsa_close(void *data) {
-    alsa_sink_ctx_t *ctx = data;
+static fm_pcm_sink_err_t alsa_close(void *data) {
+    fm_alsa_sink_ctx_t *ctx = data;
     if(!ctx) {
-        return PCM_SINK_ERR_BAD_VAL;
+        return FM_PCM_SINK_ERR_BAD_VAL;
     }
     if(!ctx->pcm) {
-        return PCM_SINK_ERR_OK;
+        return FM_PCM_SINK_ERR_OK;
     }
     int drop = snd_pcm_drop(ctx->pcm);
     int close = snd_pcm_close(ctx->pcm);
@@ -118,12 +118,12 @@ static pcm_sink_err_t alsa_close(void *data) {
     int rc = close < 0 ? close : (drop == -EBADFD ? 0 : drop);
     if(rc < 0) {
         ctx->last_alsa_error = rc;
-        return PCM_SINK_ERR_IO;
+        return FM_PCM_SINK_ERR_IO;
     }
-    return PCM_SINK_ERR_OK;
+    return FM_PCM_SINK_ERR_OK;
 }
 
-const pcm_sink_ops_t alsa_sink_ops = {
+const fm_pcm_sink_ops_t fm_alsa_sink_ops = {
     .open = alsa_open,
     .write = alsa_write,
     .drain = alsa_drain,

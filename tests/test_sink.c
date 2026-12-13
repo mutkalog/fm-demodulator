@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
-#include "alsa_sink.h"
+#include "fm_alsa_sink.h"
 #include "fm_sink.h"
-#include "wav_file_sink.h"
+#include "fm_wav_file_sink.h"
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +16,7 @@
         }                                                              \
     } while(0)
 
-static fm_thread_context_t worker(fm_sink_ctx_t *sink, spsc_queue_t *queue) {
+static fm_thread_context_t worker(fm_sink_ctx_t *sink, fm_spsc_queue_t *queue) {
     return (fm_thread_context_t
     ){.in_pipe = queue,
       .priv_data = sink,
@@ -63,53 +63,58 @@ static void test_wav(const char *path, bool empty) {
     }
     samples[0] = INT16_MIN;
     samples[1] = INT16_MAX;
-    spsc_queue_t queue;
+    fm_spsc_queue_t queue;
     CHECK(
-        spsc_queue_init(&queue, 1, 4097, sizeof(int16_t)) == SPSC_QUEUE_ERR_OK
+        fm_spsc_queue_init(&queue, 1, 4097, sizeof(int16_t))
+        == FM_SPSC_QUEUE_ERR_OK
     );
-    wav_file_sink_ctx_t wav = {0};
+    fm_wav_file_sink_ctx_t wav = {0};
     fm_sink_ctx_t sink = {
         .open_params = {.target = path, .sample_rate = 48000},
-        .ops = &wav_file_sink_ops,
+        .ops = &fm_wav_file_sink_ops,
         .dev_ctx = &wav
     };
     fm_thread_context_t thread = worker(&sink, &queue);
     CHECK(fm_thread_create(&thread) == 0);
     if(!empty) {
-        samples_chunk_t block = {.samples = samples, .size = 4097};
-        CHECK(spsc_queue_produce(&queue, &block) == SPSC_QUEUE_ERR_OK);
+        fm_samples_chunk_t block = {.samples = samples, .size = 4097};
+        CHECK(fm_spsc_queue_produce(&queue, &block) == FM_SPSC_QUEUE_ERR_OK);
         block.size = 3;
-        CHECK(spsc_queue_produce(&queue, &block) == SPSC_QUEUE_ERR_OK);
+        CHECK(fm_spsc_queue_produce(&queue, &block) == FM_SPSC_QUEUE_ERR_OK);
     }
-    CHECK(spsc_queue_close(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_close(&queue) == FM_SPSC_QUEUE_ERR_OK);
     CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_EOF);
-    CHECK(sink.last_error == PCM_SINK_ERR_OK);
+    CHECK(sink.last_error == FM_PCM_SINK_ERR_OK);
     CHECK(!sink.opened && !sink.buffer && !wav.file);
     int16_t expected[4100];
     memcpy(expected, samples, sizeof(samples));
     memcpy(expected + 4097, samples, 3 * sizeof(*samples));
     check_wav(path, expected, empty ? 0 : 4100);
-    CHECK(spsc_queue_destroy(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_destroy(&queue) == FM_SPSC_QUEUE_ERR_OK);
 }
 
 static void test_wav_errors(const char *path) {
-    wav_file_sink_ctx_t wav = {0};
-    pcm_sink_open_params_t params = {.target = path, .sample_rate = 0};
-    CHECK(wav_file_sink_ops.open(&wav, &params) == PCM_SINK_ERR_BAD_VAL);
+    fm_wav_file_sink_ctx_t wav = {0};
+    fm_pcm_sink_open_params_t params = {.target = path, .sample_rate = 0};
+    CHECK(fm_wav_file_sink_ops.open(&wav, &params) == FM_PCM_SINK_ERR_BAD_VAL);
     params.sample_rate = 48000;
     params.target = "/dev/full";
-    CHECK(wav_file_sink_ops.open(&wav, &params) == PCM_SINK_ERR_IO);
+    CHECK(fm_wav_file_sink_ops.open(&wav, &params) == FM_PCM_SINK_ERR_IO);
     CHECK(!wav.file);
     params.target = path;
-    CHECK(wav_file_sink_ops.open(&wav, &params) == PCM_SINK_ERR_OK);
-    CHECK(wav_file_sink_ops.open(&wav, &params) == PCM_SINK_ERR_BAD_VAL);
+    CHECK(fm_wav_file_sink_ops.open(&wav, &params) == FM_PCM_SINK_ERR_OK);
+    CHECK(fm_wav_file_sink_ops.open(&wav, &params) == FM_PCM_SINK_ERR_BAD_VAL);
     int16_t sample = 1;
     wav.data_bytes = UINT32_MAX - 37;
-    CHECK(wav_file_sink_ops.write(&wav, &sample, 1) == -PCM_SINK_ERR_LIMIT);
+    CHECK(
+        fm_wav_file_sink_ops.write(&wav, &sample, 1) == -FM_PCM_SINK_ERR_LIMIT
+    );
     wav.data_bytes = 0;
-    CHECK(wav_file_sink_ops.close(&wav) == PCM_SINK_ERR_OK);
-    CHECK(wav_file_sink_ops.close(&wav) == PCM_SINK_ERR_OK);
-    CHECK(wav_file_sink_ops.write(&wav, &sample, 1) == -PCM_SINK_ERR_BAD_VAL);
+    CHECK(fm_wav_file_sink_ops.close(&wav) == FM_PCM_SINK_ERR_OK);
+    CHECK(fm_wav_file_sink_ops.close(&wav) == FM_PCM_SINK_ERR_OK);
+    CHECK(
+        fm_wav_file_sink_ops.write(&wav, &sample, 1) == -FM_PCM_SINK_ERR_BAD_VAL
+    );
 }
 
 typedef enum {
@@ -137,9 +142,9 @@ typedef struct {
     int16_t output[8];
 } fake_sink_t;
 
-static pcm_sink_err_t fake_open(
+static fm_pcm_sink_err_t fake_open(
     void *data,
-    const pcm_sink_open_params_t *params
+    const fm_pcm_sink_open_params_t *params
 ) {
     fake_sink_t *fake = data;
     CHECK(params->sample_rate == 48000);
@@ -147,7 +152,7 @@ static pcm_sink_err_t fake_open(
     ++fake->opens;
     CHECK(pthread_cond_signal(&fake->changed) == 0);
     CHECK(pthread_mutex_unlock(&fake->mutex) == 0);
-    return fake->mode == OPEN_ERROR ? PCM_SINK_ERR_IO : PCM_SINK_ERR_OK;
+    return fake->mode == OPEN_ERROR ? FM_PCM_SINK_ERR_IO : FM_PCM_SINK_ERR_OK;
 }
 
 static ssize_t fake_write(void *data, const int16_t *samples, size_t count) {
@@ -158,10 +163,10 @@ static ssize_t fake_write(void *data, const int16_t *samples, size_t count) {
     CHECK(pthread_mutex_unlock(&fake->mutex) == 0);
     if(fake->mode == STOP_WRITE || writes == 1) {
         poll(NULL, 0, 5);
-        return -PCM_SINK_ERR_TIMEOUT;
+        return -FM_PCM_SINK_ERR_TIMEOUT;
     }
     if(fake->mode == WRITE_ERROR) {
-        return -PCM_SINK_ERR_IO;
+        return -FM_PCM_SINK_ERR_IO;
     }
     if(fake->mode == ZERO_WRITE) {
         return 0;
@@ -178,7 +183,7 @@ static ssize_t fake_write(void *data, const int16_t *samples, size_t count) {
     return (ssize_t) count;
 }
 
-static pcm_sink_err_t fake_drain(void *data) {
+static fm_pcm_sink_err_t fake_drain(void *data) {
     fake_sink_t *fake = data;
     CHECK(pthread_mutex_lock(&fake->mutex) == 0);
     unsigned drains = ++fake->drains;
@@ -186,18 +191,18 @@ static pcm_sink_err_t fake_drain(void *data) {
     CHECK(pthread_mutex_unlock(&fake->mutex) == 0);
     if(fake->mode == STOP_DRAIN || drains <= 2) {
         poll(NULL, 0, 5);
-        return PCM_SINK_ERR_TIMEOUT;
+        return FM_PCM_SINK_ERR_TIMEOUT;
     }
-    return fake->mode == DRAIN_ERROR ? PCM_SINK_ERR_IO : PCM_SINK_ERR_OK;
+    return fake->mode == DRAIN_ERROR ? FM_PCM_SINK_ERR_IO : FM_PCM_SINK_ERR_OK;
 }
 
-static pcm_sink_err_t fake_close(void *data) {
+static fm_pcm_sink_err_t fake_close(void *data) {
     fake_sink_t *fake = data;
     ++fake->closes;
-    return fake->mode == CLOSE_ERROR ? PCM_SINK_ERR_IO : PCM_SINK_ERR_OK;
+    return fake->mode == CLOSE_ERROR ? FM_PCM_SINK_ERR_IO : FM_PCM_SINK_ERR_OK;
 }
 
-static const pcm_sink_ops_t fake_ops = {
+static const fm_pcm_sink_ops_t fake_ops = {
     .open = fake_open,
     .write = fake_write,
     .drain = fake_drain,
@@ -208,13 +213,16 @@ static void test_fake(fake_mode_t mode) {
     fake_sink_t fake = {.mode = mode};
     CHECK(pthread_mutex_init(&fake.mutex, NULL) == 0);
     CHECK(pthread_cond_init(&fake.changed, NULL) == 0);
-    spsc_queue_t queue;
-    CHECK(spsc_queue_init(&queue, 1, 8, sizeof(int16_t)) == SPSC_QUEUE_ERR_OK);
+    fm_spsc_queue_t queue;
+    CHECK(
+        fm_spsc_queue_init(&queue, 1, 8, sizeof(int16_t))
+        == FM_SPSC_QUEUE_ERR_OK
+    );
     int16_t samples[] = {INT16_MIN, 0, INT16_MAX, -1, 123, -456, 7};
-    samples_chunk_t block = {.samples = samples, .size = 7};
+    fm_samples_chunk_t block = {.samples = samples, .size = 7};
     if(mode != STOP_EMPTY) {
-        CHECK(spsc_queue_produce(&queue, &block) == SPSC_QUEUE_ERR_OK);
-        CHECK(spsc_queue_close(&queue) == SPSC_QUEUE_ERR_OK);
+        CHECK(fm_spsc_queue_produce(&queue, &block) == FM_SPSC_QUEUE_ERR_OK);
+        CHECK(fm_spsc_queue_close(&queue) == FM_SPSC_QUEUE_ERR_OK);
     }
     fm_sink_ctx_t sink = {
         .open_params.sample_rate = 48000,
@@ -250,40 +258,44 @@ static void test_fake(fake_mode_t mode) {
         CHECK(
             sink.last_error
             == (mode == ZERO_WRITE || mode == OVERSIZED_WRITE
-                    ? PCM_SINK_ERR_BAD_VAL
-                    : PCM_SINK_ERR_IO)
+                    ? FM_PCM_SINK_ERR_BAD_VAL
+                    : FM_PCM_SINK_ERR_IO)
         );
     }
     if(mode != PARTIAL_WRITES) {
-        CHECK(spsc_queue_consume(&queue, &block, 7) == SPSC_QUEUE_ERR_ABORTED);
+        CHECK(
+            fm_spsc_queue_consume(&queue, &block, 7)
+            == FM_SPSC_QUEUE_ERR_ABORTED
+        );
     }
     CHECK(fake.closes == (mode == OPEN_ERROR ? 0u : 1u));
     CHECK(!sink.opened && !sink.buffer);
-    CHECK(spsc_queue_destroy(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_destroy(&queue) == FM_SPSC_QUEUE_ERR_OK);
     CHECK(pthread_cond_destroy(&fake.changed) == 0);
     CHECK(pthread_mutex_destroy(&fake.mutex) == 0);
 }
 
 static void test_alsa_null(void) {
-    alsa_sink_ctx_t alsa = {0};
+    fm_alsa_sink_ctx_t alsa = {0};
     fm_sink_ctx_t sink = {
         .open_params = {.target = "null", .sample_rate = 48000},
-        .ops = &alsa_sink_ops,
+        .ops = &fm_alsa_sink_ops,
         .dev_ctx = &alsa
     };
-    spsc_queue_t queue;
+    fm_spsc_queue_t queue;
     CHECK(
-        spsc_queue_init(&queue, 1, 480, sizeof(int16_t)) == SPSC_QUEUE_ERR_OK
+        fm_spsc_queue_init(&queue, 1, 480, sizeof(int16_t))
+        == FM_SPSC_QUEUE_ERR_OK
     );
     fm_thread_context_t thread = worker(&sink, &queue);
     CHECK(fm_thread_create(&thread) == 0);
     int16_t samples[480] = {0};
-    samples_chunk_t block = {.samples = samples, .size = 480};
-    CHECK(spsc_queue_produce(&queue, &block) == SPSC_QUEUE_ERR_OK);
-    CHECK(spsc_queue_close(&queue) == SPSC_QUEUE_ERR_OK);
+    fm_samples_chunk_t block = {.samples = samples, .size = 480};
+    CHECK(fm_spsc_queue_produce(&queue, &block) == FM_SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_close(&queue) == FM_SPSC_QUEUE_ERR_OK);
     CHECK(fm_thread_join(&thread) == FM_THREAD_ERR_EOF);
     CHECK(!alsa.pcm && !alsa.underruns && !alsa.last_alsa_error);
-    CHECK(spsc_queue_destroy(&queue) == SPSC_QUEUE_ERR_OK);
+    CHECK(fm_spsc_queue_destroy(&queue) == FM_SPSC_QUEUE_ERR_OK);
 }
 
 int main(void) {

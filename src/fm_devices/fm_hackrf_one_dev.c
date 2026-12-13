@@ -1,40 +1,40 @@
-#include "hackrf_one_dev.h"
+#include "fm_hackrf_one_dev.h"
 #include <SoapySDR/Errors.h>
 #include <SoapySDR/Formats.h>
 #include <math.h>
 
-static sdr_rcvr_err_t hackrf_one_close(void *data) {
-    hackrf_one_ctx_t *ctx = data;
+static fm_sdr_rcvr_err_t fm_hackrf_one_close(void *data) {
+    fm_hackrf_one_ctx_t *ctx = data;
     if(!ctx) {
-        return SDR_RCVR_ERR_BAD_VAL;
+        return FM_SDR_RCVR_ERR_BAD_VAL;
     }
-    sdr_rcvr_err_t result = SDR_RCVR_ERR_OK;
+    fm_sdr_rcvr_err_t result = FM_SDR_RCVR_ERR_OK;
     if(ctx->active) {
         if(SoapySDRDevice_deactivateStream(ctx->dev, ctx->rx_stream, 0, 0)) {
-            result = SDR_RCVR_ERR_IO;
+            result = FM_SDR_RCVR_ERR_IO;
         }
         ctx->active = false;
     }
     if(ctx->rx_stream) {
         if(SoapySDRDevice_closeStream(ctx->dev, ctx->rx_stream)) {
-            result = SDR_RCVR_ERR_IO;
+            result = FM_SDR_RCVR_ERR_IO;
         }
         ctx->rx_stream = NULL;
     }
     if(ctx->dev) {
         if(SoapySDRDevice_unmake(ctx->dev)) {
-            result = SDR_RCVR_ERR_IO;
+            result = FM_SDR_RCVR_ERR_IO;
         }
         ctx->dev = NULL;
     }
     return result;
 }
 
-static sdr_rcvr_err_t hackrf_one_open(
+static fm_sdr_rcvr_err_t fm_hackrf_one_open(
     void *data,
-    const sdr_rcvr_open_params_t *params
+    const fm_sdr_rcvr_open_params_t *params
 ) {
-    hackrf_one_ctx_t *ctx = data;
+    fm_hackrf_one_ctx_t *ctx = data;
     if(!ctx || !params || ctx->dev || ctx->rx_stream
        || !isfinite(params->hw_open_params.sample_rate)
        || !isfinite(params->hw_open_params.center_frequency)
@@ -42,7 +42,7 @@ static sdr_rcvr_err_t hackrf_one_open(
        || params->hw_open_params.sample_rate <= 0
        || params->hw_open_params.center_frequency <= 0
        || params->hw_open_params.bandwidth <= 0) {
-        return SDR_RCVR_ERR_BAD_VAL;
+        return FM_SDR_RCVR_ERR_BAD_VAL;
     }
 
     size_t length = 0;
@@ -50,23 +50,33 @@ static sdr_rcvr_err_t hackrf_one_open(
         SoapySDRDevice_enumerateStrArgs("driver=hackrf", &length);
     if(!devices || !length) {
         SoapySDRKwargsList_clear(devices, length);
-        return SDR_RCVR_ERR_NO_DEV;
+        return FM_SDR_RCVR_ERR_NO_DEV;
     }
     ctx->dev = SoapySDRDevice_make(&devices[0]);
     SoapySDRKwargsList_clear(devices, length);
     if(!ctx->dev) {
-        return SDR_RCVR_ERR_INIT;
+        return FM_SDR_RCVR_ERR_INIT;
     }
 
-    sdr_rcvr_err_t result = SDR_RCVR_ERR_BAD_VAL;
+    fm_sdr_rcvr_err_t result = FM_SDR_RCVR_ERR_BAD_VAL;
     if(SoapySDRDevice_setSampleRate(
-           ctx->dev, SOAPY_SDR_RX, 0, params->hw_open_params.sample_rate
+           ctx->dev,
+           SOAPY_SDR_RX,
+           0,
+           params->hw_open_params.sample_rate
        )
        || SoapySDRDevice_setFrequency(
-           ctx->dev, SOAPY_SDR_RX, 0, params->hw_open_params.center_frequency, NULL
+           ctx->dev,
+           SOAPY_SDR_RX,
+           0,
+           params->hw_open_params.center_frequency,
+           NULL
        )
        || SoapySDRDevice_setBandwidth(
-           ctx->dev, SOAPY_SDR_RX, 0, params->hw_open_params.bandwidth
+           ctx->dev,
+           SOAPY_SDR_RX,
+           0,
+           params->hw_open_params.bandwidth
        )
        || SoapySDRDevice_setGainElement(ctx->dev, SOAPY_SDR_RX, 0, "LNA", 32)
        || SoapySDRDevice_setGainElement(ctx->dev, SOAPY_SDR_RX, 0, "VGA", 50)
@@ -74,10 +84,15 @@ static sdr_rcvr_err_t hackrf_one_open(
         goto fail;
     }
 
-    result = SDR_RCVR_ERR_INIT;
+    result = FM_SDR_RCVR_ERR_INIT;
     const size_t channel = 0;
     ctx->rx_stream = SoapySDRDevice_setupStream(
-        ctx->dev, SOAPY_SDR_RX, SOAPY_SDR_CS8, &channel, 1, NULL
+        ctx->dev,
+        SOAPY_SDR_RX,
+        SOAPY_SDR_CS8,
+        &channel,
+        1,
+        NULL
     );
     if(!ctx->rx_stream) {
         goto fail;
@@ -86,45 +101,51 @@ static sdr_rcvr_err_t hackrf_one_open(
         goto fail;
     }
     ctx->active = true;
-    return SDR_RCVR_ERR_OK;
+    return FM_SDR_RCVR_ERR_OK;
 
 fail:
-    hackrf_one_close(ctx);
+    fm_hackrf_one_close(ctx);
     return result;
 }
 
-static ssize_t hackrf_one_read(void *data, float complex *buf, size_t size) {
-    hackrf_one_ctx_t *ctx = data;
+static ssize_t fm_hackrf_one_read(void *data, float complex *buf, size_t size) {
+    fm_hackrf_one_ctx_t *ctx = data;
     if(!ctx || !ctx->active || !buf || !size) {
-        return -SDR_RCVR_ERR_BAD_VAL;
+        return -FM_SDR_RCVR_ERR_BAD_VAL;
     }
-    if(size > HACKRF_READ_SAMPLES) {
-        size = HACKRF_READ_SAMPLES;
+    if(size > FM_HACKRF_READ_SAMPLES) {
+        size = FM_HACKRF_READ_SAMPLES;
     }
     void *buffers[] = {ctx->samples};
     int flags = 0;
     long long time_ns = 0;
     int count = SoapySDRDevice_readStream(
-        ctx->dev, ctx->rx_stream, buffers, size, &flags, &time_ns, 100000
+        ctx->dev,
+        ctx->rx_stream,
+        buffers,
+        size,
+        &flags,
+        &time_ns,
+        100000
     );
     if(count == SOAPY_SDR_TIMEOUT || count == 0) {
-        return -SDR_RCVR_ERR_TIMEOUT;
+        return -FM_SDR_RCVR_ERR_TIMEOUT;
     }
     if(count == SOAPY_SDR_OVERFLOW) {
-        return -SDR_RCVR_ERR_OVERFLOW;
+        return -FM_SDR_RCVR_ERR_OVERFLOW;
     }
     if(count < 0 || (size_t) count > size) {
-        return -SDR_RCVR_ERR_IO;
+        return -FM_SDR_RCVR_ERR_IO;
     }
     for(int i = 0; i < count; ++i) {
-        buf[i] = ctx->samples[i].real / 127.0f
-                 + I * (ctx->samples[i].imag / 127.0f);
+        buf[i] =
+            ctx->samples[i].real / 127.0f + I * (ctx->samples[i].imag / 127.0f);
     }
     return count;
 }
 
-const sdr_rcvr_ops_t hackrf_one_ops = {
-    .open = hackrf_one_open,
-    .read = hackrf_one_read,
-    .close = hackrf_one_close
+const fm_sdr_rcvr_ops_t fm_hackrf_one_ops = {
+    .open = fm_hackrf_one_open,
+    .read = fm_hackrf_one_read,
+    .close = fm_hackrf_one_close
 };

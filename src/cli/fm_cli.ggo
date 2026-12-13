@@ -1,0 +1,13 @@
+package "demodulator"
+version ""
+purpose "Demodulate FM from an IQ file or HackRF."
+usage "demodulator (--file IQ | --hackrf --frequency HZ) [options]"
+
+option "file" i "Native CF32 IQ file (or positional PATH)" string optional
+option "hackrf" H "Read HackRF through SoapySDR" flag off
+option "frequency" f "Station frequency in Hz, e.g. 100.5e6" string optional
+option "sample-rate" r "IQ rate in Hz (file: 800000, HackRF: 8000000)" string optional
+option "audio-rate" a "PCM rate in Hz" string default="48000" optional
+option "deemphasis" d "Deemphasis in microseconds: 50 or 75" string default="75" optional
+option "wav" o "Write PCM16 mono WAV" string optional
+option "audio" p "ALSA device" string default="default" optional
