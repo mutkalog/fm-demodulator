@@ -14,6 +14,23 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
+Архитектура задаётся параметром CMake `FM_ARCH`:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFM_ARCH=x86-64
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFM_ARCH=native
+```
+
+`x86-64` выбирает базовый набор инструкций x86-64, `native` — процессор
+машины сборки. По умолчанию параметр пустой: используются настройки
+компилятора. Для сброса укажите `-DFM_ARCH=`.
+
+GitHub Actions (`.github/workflows/build.yml`) запускает тесты при push,
+pull request и вручную. После успешных тестов собирается боевая версия
+для Linux x86-64 на Ubuntu 24.04. Архив с бинарником доступен в артефакте
+`demodulator-linux-x86-64`; для запуска нужны совместимые динамические
+библиотеки liquid-dsp, SoapySDR и ALSA.
+
 ## Запуск
 
 ```sh
@@ -69,4 +86,6 @@ CMake генерирует `fm_cmdline.c/.h` в `generated/` внутри кат
 пиковый уровень; настройка качества приёма остаётся отдельным этапом.
 DSP принимает конечные нормализованные IQ: `|I|, |Q| <= 2`.
 Проверки значений выполняются в диагностической сборке (без `NDEBUG`).
-В Release включён `-ffast-math`.
+При `BUILD_TESTING=ON` диагностика включена, а `-ffast-math` отключён
+независимо от типа сборки. Боевая Release-сборка (`BUILD_TESTING=OFF`)
+использует `-DNDEBUG` и `-ffast-math`.

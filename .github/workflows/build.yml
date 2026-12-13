@@ -1,0 +1,63 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x86-64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gengetopt python3 \
+            libliquid-dev libsoapysdr-dev libasound2-dev
+
+      - name: Configure tests
+        run: >-
+          cmake -S . -B build/test -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+          -DFM_ARCH=x86-64
+
+      - name: Build tests
+        run: cmake --build build/test --parallel 2
+
+      - name: Run tests
+        run: ctest --test-dir build/test --output-on-failure
+
+      - name: Configure production build
+        run: >-
+          cmake -S . -B build/release -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=OFF
+          -DFM_ARCH=x86-64
+
+      - name: Build production binary
+        run: cmake --build build/release --parallel 2
+
+      - name: Check production binary
+        run: build/release/demodulator --help
+
+      - name: Package binary
+        run: >-
+          tar -czf demodulator-linux-x86-64.tar.gz
+          -C build/release demodulator
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: demodulator-linux-x86-64
+          path: demodulator-linux-x86-64.tar.gz
+          if-no-files-found: error
+          retention-days: 14

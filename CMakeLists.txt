@@ -8,7 +8,19 @@ find_library(ALSA_LIB asound REQUIRED)
 find_library(LIQUIDSDR_LIB liquid REQUIRED)
 find_program(GENGETOPT_EXECUTABLE NAMES gengetopt REQUIRED)
 
-set(CMAKE_C_FLAGS_RELEASE "-O3 -march=native -ffast-math")
+include(CTest)
+
+set(FM_ARCH "" CACHE STRING "Target CPU architecture (-march); empty uses compiler defaults")
+if(FM_ARCH)
+    add_compile_options("-march=${FM_ARCH}")
+endif()
+
+set(CMAKE_C_FLAGS_RELEASE "-O3")
+if(BUILD_TESTING)
+    add_compile_options(-UNDEBUG -fno-fast-math)
+else()
+    string(APPEND CMAKE_C_FLAGS_RELEASE " -DNDEBUG -ffast-math")
+endif()
 
 if(NOT SOAPYSDR_LIB)
     message(FATAL_ERROR "SoapySDR library not found")
@@ -88,7 +100,6 @@ foreach(target fm_utils fm_devices fm_core demodulator)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endforeach()
 
-include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
