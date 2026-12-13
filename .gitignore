@@ -1,4 +1,10 @@
 build
+build-*/
+*.wav
+*.iq
+*.bin
+/fmdemod.py
+/visualizer.py
 *.user
 .*
 *.json

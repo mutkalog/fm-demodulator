@@ -1,2 +1,0 @@
-/usr/bin/ar qc libfm_core.a CMakeFiles/fm_core.dir/src/fm_dsp.c.o CMakeFiles/fm_core.dir/src/spsc_q.c.o
-/usr/bin/ranlib libfm_core.a

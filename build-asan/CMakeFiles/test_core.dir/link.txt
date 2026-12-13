@@ -1,1 +1,0 @@
-/usr/bin/cc -g -fsanitize=address,undefined -Wl,--dependency-file=CMakeFiles/test_core.dir/link.d CMakeFiles/test_core.dir/tests/test_core.c.o -o test_core  libfm_core.a /usr/lib/x86_64-linux-gnu/libliquid.so -lm
