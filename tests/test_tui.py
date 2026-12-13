@@ -27,6 +27,29 @@ def wait_for(fd, *markers):
         timeout = max(0, deadline - time.monotonic())
         assert select.select([fd], [], [], timeout)[0], data[-1000:]
         data.extend(os.read(fd, 8192))
+    return data
+
+
+def test_backend_diagnostics():
+    master, slave = pty.openpty()
+    try:
+        resize(slave, 24, 80)
+        with subprocess.Popen(
+            [*command, "--audio", "fm_missing_pcm"],
+            stdin=slave, stdout=slave, stderr=slave,
+            env={**os.environ, "TERM": "xterm-256color",
+                 "ALSA_CONFIG_PATH": "/dev/null"},
+        ) as process:
+            try:
+                data = wait_for(master, b"ALSA:", b"fm_missing_pcm", b"\x1b[?1049l")
+                assert process.wait(timeout=5) == 1
+            finally:
+                if process.poll() is None:
+                    process.kill()
+        assert data.index(b"\x1b[?1049l") < data.index(b"fm_missing_pcm")
+    finally:
+        os.close(master)
+        os.close(slave)
 
 
 def test_terminal(output, interrupt):
@@ -36,7 +59,7 @@ def test_terminal(output, interrupt):
         resize(slave, 8, 40)
         with subprocess.Popen(
             [*command, "--wav", output],
-            stdin=slave, stdout=slave,
+            stdin=slave, stdout=slave, stderr=slave,
             env={**os.environ, "TERM": "xterm-256color", "LC_ALL": "C.UTF-8"},
         ) as process:
             try:
@@ -68,5 +91,6 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
     )
     assert result.returncode == 1 and b"terminal" in result.stderr
     assert not output.exists()
+    test_backend_diagnostics()
     test_terminal(output, interrupt=False)
     test_terminal(output, interrupt=True)

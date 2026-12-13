@@ -1,8 +1,10 @@
 #define _XOPEN_SOURCE 700
 #include "fm_tui.h"
+#include <errno.h>
 #include <locale.h>
 #include <math.h>
 #include <ncursesw/curses.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -17,6 +19,8 @@
 
 typedef struct {
     SCREEN *screen;
+    FILE *diagnostics;
+    int saved_stderr;
     const fm_cli_options_t *options;
     int64_t next_frame;
     int rows_per_cell;
@@ -31,6 +35,53 @@ typedef struct {
     size_t used;
     atomic_bool ready;
 } fm_tui_t;
+
+static bool defer_diagnostics(fm_tui_t *tui) {
+    if(!isatty(STDERR_FILENO)) {
+        return true;
+    }
+    fflush(stderr);
+    FILE *log = tmpfile();
+    if(!log) {
+        perror("tmpfile");
+        return false;
+    }
+    int saved = dup(STDERR_FILENO);
+    if(saved < 0 || dup2(fileno(log), STDERR_FILENO) < 0) {
+        perror("redirect stderr");
+        if(saved >= 0) {
+            close(saved);
+        }
+        fclose(log);
+        return false;
+    }
+    tui->diagnostics = log;
+    tui->saved_stderr = saved;
+    return true;
+}
+
+static void restore_diagnostics(fm_tui_t *tui) {
+    FILE *log = tui->diagnostics;
+    if(!log) {
+        return;
+    }
+    fflush(stderr);
+    int rc;
+    do {
+        rc = dup2(tui->saved_stderr, STDERR_FILENO);
+    } while(rc < 0 && errno == EINTR);
+    if(rc < 0) {
+        fprintf(stdout, "Cannot restore stderr: %s\n", strerror(errno));
+    }
+    close(tui->saved_stderr);
+    rewind(log);
+    char buffer[4096];
+    size_t count;
+    while((count = fread(buffer, 1, sizeof(buffer), log)) > 0) {
+        fwrite(buffer, 1, count, rc < 0 ? stdout : stderr);
+    }
+    fclose(log);
+}
 
 static void capture(void *ctx, const float complex *iq, size_t count) {
     fm_tui_t *tui = ctx;
@@ -292,6 +343,10 @@ bool fm_tui_open(
         perror("calloc");
         return false;
     }
+    if(!defer_diagnostics(tui)) {
+        free(tui);
+        return false;
+    }
     *monitor = (fm_pipeline_monitor_t
     ){.ctx = tui, .update = update, .samples = capture};
     tui->options = options;
@@ -325,10 +380,12 @@ void fm_tui_close(fm_pipeline_monitor_t *monitor) {
     if(tui->screen) {
         endwin();
         delscreen(tui->screen);
+        fflush(stdout);
     }
     if(tui->plan) {
         fft_destroy_plan(tui->plan);
     }
+    restore_diagnostics(tui);
     free(tui);
     *monitor = (fm_pipeline_monitor_t){0};
 }
