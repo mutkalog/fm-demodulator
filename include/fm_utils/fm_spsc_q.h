@@ -68,6 +68,12 @@ fm_spsc_queue_error_t fm_spsc_queue_init(
 fm_spsc_queue_error_t fm_spsc_queue_destroy(fm_spsc_queue_t *queue);
 
 /**
+ * @brief Sample the number of queued blocks.
+ * @param queue Initialized queue.
+ */
+uint32_t fm_spsc_queue_count(fm_spsc_queue_t *queue);
+
+/**
  * @brief Wait for space and copy one block.
  * @param queue Initialized queue.
  * @param samples Nonempty input block, owned by caller.

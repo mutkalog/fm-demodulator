@@ -1,10 +1,10 @@
 #pragma once
 
-#include "fm_dsp.h"
-#include "fm_thread.h"
+#include "fm_pipeline.h"
 
 typedef struct {
     fm_dsp_params_t params;
+    const fm_pipeline_monitor_t *monitor;
     fm_dsp_t dsp;
     float complex *iq;
     int16_t *pcm;

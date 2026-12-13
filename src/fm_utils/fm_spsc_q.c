@@ -82,6 +82,13 @@ fm_spsc_queue_error_t fm_spsc_queue_destroy(fm_spsc_queue_t *queue) {
     return FM_SPSC_QUEUE_ERR_OK;
 }
 
+uint32_t fm_spsc_queue_count(fm_spsc_queue_t *queue) {
+    pthread_mutex_lock(&queue->mutex);
+    uint32_t count = queue->count;
+    pthread_mutex_unlock(&queue->mutex);
+    return count;
+}
+
 fm_spsc_queue_error_t fm_spsc_queue_produce(
     fm_spsc_queue_t *queue,
     const fm_samples_chunk_t *samples

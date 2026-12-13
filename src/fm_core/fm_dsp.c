@@ -58,7 +58,6 @@ fm_dsp_error_t fm_dsp_process(
 ) {
     if(!dsp || !dsp->iq_filter || !dsp->audio_filter || !written || !iq || !pcm
        || count > dsp->capacity || capacity < count) {
-        printf("DEBUG: validation in dsp process\n");
         return FM_DSP_INVALID;
     }
 #ifndef NDEBUG
@@ -83,7 +82,6 @@ fm_dsp_error_t fm_dsp_process(
         &iq_samples_written
     );
     if(rc || iq_samples_written > count) {
-        printf("DEBUG: resampled IQ count exceeds capacity\n");
         return FM_DSP_PROCESS;
     }
     for(unsigned i = 0; i < iq_samples_written; ++i) {
@@ -109,7 +107,6 @@ fm_dsp_error_t fm_dsp_process(
         float value = dsp->audio[i];
 #ifndef NDEBUG
         if(!isfinite(value)) {
-            printf("DEBUG: infinite value in translation to pcm\n");
             return FM_DSP_PROCESS;
         }
 #endif

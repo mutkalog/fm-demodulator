@@ -10,7 +10,7 @@ On Ubuntu 24.04:
 
 ```sh
 sudo apt install build-essential cmake gengetopt python3 \
-    libliquid-dev libsoapysdr-dev libasound2-dev
+    libliquid-dev libsoapysdr-dev libasound2-dev libncurses-dev
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
@@ -26,6 +26,11 @@ Tune to 100.5 MHz and listen through ALSA:
 ```sh
 ./build/demodulator --hackrf --frequency 100.5e6
 ```
+
+Add `--tui` to see the waterfall, queue levels and worker status. The
+frequency scale shows MHz on HackRF and offsets from the center for IQ
+files. Use a UTF-8 terminal with 256 colors for best results. Press `q`
+to quit.
 
 Convert an IQ recording captured at 2 MS/s to WAV:
 

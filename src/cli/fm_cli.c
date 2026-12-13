@@ -61,6 +61,7 @@ fm_cli_result_t fm_cli_parse(int argc, char **argv, fm_cli_options_t *options) {
     }
 
     options->hackrf = args.hackrf_flag;
+    options->tui = args.tui_flag;
     if(args.frequency_given) {
         char *end;
         errno = 0;
